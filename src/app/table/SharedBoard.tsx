@@ -103,7 +103,14 @@ export function SharedBoard({
 
       {/* ZONE 2: SHARED BOARD (EVENT · CENTER · PARALLEL) */}
       <div className="table-zone table-zone-board">
-        <div className="table-zone-title">SHARED BOARD</div>
+        <div className="shared-board-header">
+          <div className="table-zone-title">SHARED BOARD</div>
+          {view.phase === 'AWAITING_ELEMENTAL_ACTION' && (
+            <span className="badge badge-ok" data-testid="board-filled-badge">
+              ✓ Board Filled ({view.board.event.length + view.board.center.length + view.board.parallel.length}/3) · Turn {view.turn}
+            </span>
+          )}
+        </div>
         <div className="board-three-slots">
           {/* LEFT: EVENT */}
           <div

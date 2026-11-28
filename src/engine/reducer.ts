@@ -1545,7 +1545,44 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
         })
       );
 
-      phase = resolvePostEncounterPhase();
+      if (nextHand.length > state.ruleset.maxHandSize) {
+        phase = 'AWAITING_HAND_DISCARD';
+      } else if (
+        boardCenter.length > 0 &&
+        !centerRevealed &&
+        state.ruleset.features.readings
+      ) {
+        const preReadingRequested =
+          state.ruleset.features.elementalEffects &&
+          state.ruleset.elementalTiming === 'before_reading';
+        const canPrep =
+          preReadingRequested &&
+          hasAnyLegalElementalAction({
+            player: players[state.activePlayerIndex]!,
+            cards: state.cards,
+            turn,
+            ruleset: state.ruleset,
+            daysCount: days.length,
+            veilCount: veil.length,
+            boardOccupiedCount: boardEvent.length + boardCenter.length + boardParallel.length
+          });
+        if (canPrep) {
+          currentReading = null;
+          phase = 'AWAITING_ELEMENTAL_ACTION';
+        } else {
+          currentReading = createReadingForTurn(
+            players,
+            activePlayerIndex,
+            state.cards[boardCenter[0]!]!,
+            turn,
+            round,
+            state.ruleset
+          );
+          phase = 'AWAITING_READING';
+        }
+      } else {
+        phase = resolvePostEncounterPhase();
+      }
       break;
     }
 
@@ -2265,6 +2302,19 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
           break;
         }
 
+        // 1. Turn starts FIRST, then awaken dormant Majors & populate the Board, then open Optional Elemental Prep before Reading!
+        newEvents.push(
+          makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
+            actor: activePlayerId,
+            type: 'TurnStarted',
+            affectedCardIds: [],
+            source: 'turn-cycle',
+            reason: 'turn-begin',
+            visibility: 'public',
+            summary: `Round ${round}, Turn ${turn} — ${players[activePlayerIndex]!.name}'s turn.`
+          })
+        );
+
         // Awaken any dormant Major Arcana whose dormancy expires on this turn
         if (state.ruleset.features.majors && majorPending.length > 0) {
           const mctx = makeMajorBoardCtx();
@@ -2414,20 +2464,6 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
               phase = 'READY_TO_END_TURN';
             }
           }
-        }
-
-        if (phase !== 'GAME_OVER') {
-          newEvents.push(
-            makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
-              actor: activePlayerId,
-              type: 'TurnStarted',
-              affectedCardIds: [],
-              source: 'turn-cycle',
-              reason: 'turn-begin',
-              visibility: 'public',
-              summary: `Round ${round}, Turn ${turn} — ${players[activePlayerIndex]!.name}'s turn.`
-            })
-          );
         }
       }
       break;
@@ -2694,7 +2730,19 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
         })
       );
 
-      // Begin the scheduled new turn cleanly (awaken dormant Majors + Board Set FIRST -> Elemental Prep / Reading!)
+      // 1. Turn starts FIRST, then awaken dormant Majors & populate the Board, then open Optional Elemental Prep before Reading!
+      newEvents.push(
+        makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
+          actor: activePlayerId,
+          type: 'TurnStarted',
+          affectedCardIds: [],
+          source: 'turn-cycle',
+          reason: 'turn-begin-after-market',
+          visibility: 'public',
+          summary: `Round ${round}, Turn ${turn} — ${players[activePlayerIndex]!.name}'s turn.`
+        })
+      );
+
       if (state.ruleset.features.majors && majorPending.length > 0) {
         const mctx = makeMajorBoardCtx();
         activateReadyDormantMajors(mctx);
@@ -2797,20 +2845,6 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
             phase = 'READY_TO_END_TURN';
           }
         }
-      }
-
-      if (phase !== 'GAME_OVER' && phase !== 'AWAITING_MAJOR_CONTENTION') {
-        newEvents.push(
-          makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
-            actor: activePlayerId,
-            type: 'TurnStarted',
-            affectedCardIds: [],
-            source: 'turn-cycle',
-            reason: 'turn-begin-after-market',
-            visibility: 'public',
-            summary: `Round ${round}, Turn ${turn} — ${players[activePlayerIndex]!.name}'s turn.`
-          })
-        );
       }
       break;
     }

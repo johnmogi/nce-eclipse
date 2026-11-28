@@ -32,6 +32,7 @@ const ELEMENT_BADGE_LABEL: Record<Element, string> = {
 };
 
 const TURN_STEPS_PRE = [
+  { id: 'turn-start', label: 'Turn Start' },
   { id: 'board-set', label: 'Board Set' },
   { id: 'elemental', label: '1. Elemental Prep' },
   { id: 'reading', label: '2. Reading' },
@@ -51,18 +52,18 @@ function getTurnProgressIndex(phase: GamePhase, preReading: boolean): number {
     switch (phase) {
       case 'AWAITING_ELEMENTAL_ACTION':
       case 'AWAITING_EARTH_REORDER':
-        return 1;
+        return 2;
       case 'AWAITING_ABANDONED_CHOICE':
       case 'AWAITING_READING':
       case 'AWAITING_READING_DECISION':
-        return 2;
+        return 3;
       case 'AWAITING_EVENT_RESOLUTION':
       case 'AWAITING_CENTER_DECISION':
       case 'AWAITING_HAND_DISCARD':
-        return 3;
+        return 4;
       case 'READY_TO_END_TURN':
       case 'GAME_OVER':
-        return 4;
+        return 5;
       default:
         return 0;
     }
@@ -404,8 +405,9 @@ export function PlayTable({
         />
       )}
 
-      {/* TURN PROGRESS STEPPER (BOARD SET FIRST -> 1. ELEMENTAL PREP -> 2. READING -> 3. ENCOUNTER -> 4. END TURN) */}
-      <div className="turn-stepper" aria-label="Turn progress">
+      {/* TURN PROGRESS STEPPER (TURN START -> BOARD SET -> 1. ELEMENTAL PREP -> 2. READING -> 3. ENCOUNTER -> 4. END TURN) */}
+      {view.phase !== 'AWAITING_MARKET' && (
+        <div className="turn-stepper" aria-label="Turn progress">
         {turnSteps.map((step, idx) => {
           const isCurrent = idx === progressIndex && view.status === 'playing';
           const isDone = idx < progressIndex || view.status === 'completed';
@@ -447,6 +449,7 @@ export function PlayTable({
           </span>
         )}
       </div>
+      )}
 
       {/* INTENT-DRIVEN ACTION DOCK */}
       <ActionDock

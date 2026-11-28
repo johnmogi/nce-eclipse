@@ -222,7 +222,20 @@ export function createGame(
     events.push(...evo.events);
   }
 
-  // Populate Turn 1 Board (routing any drawn Major Arcana / Courts cleanly to Parallel -> Event -> Center!)
+  // Emit TurnStarted FIRST on Turn 1, then populate the Board, then open Optional Elemental Prep before Reading!
+  events.push(
+    makeEvent(nextSeq(), 1, 1, initialOpenPhase, ruleset.version, {
+      actor: players[0]!.id,
+      type: 'TurnStarted',
+      affectedCardIds: [],
+      source: 'turn-cycle',
+      reason: 'turn-begin',
+      visibility: 'public',
+      summary: `Round 1, Turn 1 — ${players[0]!.name}'s turn.`
+    })
+  );
+
+  // Populate Turn 1 Board (routing any drawn Major Arcana / Courts cleanly to Parallel)
   const majorBoardCtx: MajorMutableBoard = {
     cards: catalog,
     ruleset,
@@ -506,18 +519,6 @@ export function createGame(
         visibility: 'public',
         summary: outcome.summary,
         payload: { ...outcome }
-      })
-    );
-  } else {
-    events.push(
-      makeEvent(nextSeq(), 1, 1, phase, ruleset.version, {
-        actor: players[0]!.id,
-        type: 'TurnStarted',
-        affectedCardIds: [],
-        source: 'turn-cycle',
-        reason: 'turn-begin',
-        visibility: 'public',
-        summary: `Round 1, Turn 1 — ${players[0]!.name}'s turn.`
       })
     );
   }

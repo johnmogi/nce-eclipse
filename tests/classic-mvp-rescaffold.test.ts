@@ -503,4 +503,46 @@ describe('Classic MVP Re-Scaffold — Complete Court Lifecycle, Eclipse, Triangu
     expect(rep.ok).toBe(true);
     expect(rep.finalState.stateHash).toBe(sample.finalStateHash);
   });
+
+  it('Scenario 10 (Strict Turn Sequence): TurnStarted -> Board Filled (3/3) -> Optional Elemental Prep BEFORE Reading on Turn 1 and Turn 2+', () => {
+    let s = createGame(classicMVP, 'v2-e2e-11');
+
+    // Turn 1: TurnStarted MUST precede Board population events, and all 3 Board slots MUST be filled BEFORE Elemental Prep!
+    const t1TurnStartIdx = s.events.findIndex((e) => e.turn === 1 && e.type === 'TurnStarted');
+    const t1EventFillIdx = s.events.findIndex(
+      (e) => e.turn === 1 && e.type === 'CardMoved' && e.reason === 'populate-event-concealed'
+    );
+    const t1CenterFillIdx = s.events.findIndex(
+      (e) => e.turn === 1 && e.type === 'CardMoved' && e.reason === 'populate-center-concealed'
+    );
+    expect(t1TurnStartIdx).toBeGreaterThan(-1);
+    expect(t1EventFillIdx).toBeGreaterThan(t1TurnStartIdx);
+    expect(t1CenterFillIdx).toBeGreaterThan(t1TurnStartIdx);
+    expect(s.board.event.length).toBe(1);
+    expect(s.board.center.length).toBe(1);
+    expect(s.board.parallel.length).toBe(1);
+    expect(s.phase).toBe('AWAITING_ELEMENTAL_ACTION');
+    expect(s.currentReading).toBeNull();
+
+    // Finish Turn 1 cleanly -> Turn 2 MUST also emit TurnStarted -> Board Filled (3/3) -> AWAITING_ELEMENTAL_ACTION!
+    s = mustDispatch(s, { type: 'AdvanceToReading', playerId: 'p1' });
+    s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'good' });
+    s = mustDispatch(s, { type: 'PursueCenter', playerId: 'p1' });
+    s = mustDispatch(s, { type: 'ResolveEvent', playerId: 'p1', sacrificeCardIds: [] });
+    s = mustDispatch(s, { type: 'EndTurn', playerId: 'p1' });
+
+    expect(s.turn).toBe(2);
+    const t2TurnStartIdx = s.events.findIndex((e) => e.turn === 2 && e.type === 'TurnStarted');
+    const t2EventFillIdx = s.events.findIndex(
+      (e) => e.turn === 2 && e.type === 'CardMoved' && e.reason === 'populate-event-concealed'
+    );
+    expect(t2TurnStartIdx).toBeGreaterThan(-1);
+    expect(t2EventFillIdx).toBeGreaterThan(t2TurnStartIdx);
+    expect(s.board.event.length).toBe(1);
+    expect(s.board.center.length).toBe(1);
+    expect(s.board.parallel.length).toBe(1);
+    expect(s.phase).toBe('AWAITING_ELEMENTAL_ACTION');
+    expect(s.currentReading).toBeNull();
+    expect(checkInvariants(s).ok).toBe(true);
+  });
 });
