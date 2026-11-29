@@ -34,9 +34,9 @@ const ELEMENT_BADGE_LABEL: Record<Element, string> = {
 const TURN_STEPS_PRE = [
   { id: 'turn-start', label: 'Turn Start' },
   { id: 'board-set', label: 'Board Set' },
-  { id: 'elemental', label: '1. Elemental Prep' },
+  { id: 'elemental', label: '1. Play Effect' },
   { id: 'reading', label: '2. Reading' },
-  { id: 'encounter', label: '3. Encounter' },
+  { id: 'encounter', label: '3. Flip & Resolve' },
   { id: 'end', label: '4. End Turn' }
 ] as const;
 
@@ -459,8 +459,8 @@ export function PlayTable({
                       activePlayer.elementalActionsUsedThisTurn
                   )}/${view.ruleset.maxElementalActionsPerTurn} elemental actions left`
                 : activePlayer.effectUsedThisTurn
-                  ? 'Ordinary elemental action used (0 left)'
-                  : '1 ordinary elemental action available'}
+                  ? 'Effect Used'
+                  : '1 Effect Ready'}
           </span>
         )}
       </div>
@@ -512,30 +512,30 @@ export function PlayTable({
               {canPickElementalHandCard && (
                 <span className="badge badge-ok" data-testid="hand-mode-badge">
                   {isRevealedElementalActive
-                    ? 'ELEMENTAL MODE — Click Card to Activate (→ Veil)'
-                    : 'ELEMENTAL PREP — Click Card to Activate (→ Veil)'}
+                    ? 'PLAY EFFECT — Click a Card'
+                    : 'PLAY EFFECT — Click a Card'}
                 </span>
               )}
               {canSelectSacrifice && (
                 <span className="badge badge-warn" data-testid="hand-mode-badge">
-                  SACRIFICE MODE — Click Card(s) to Pay for Obstacle
+                  PAY COST — Click Card(s) to Spend
                 </span>
               )}
               {canSelectEventRewardExchange && view.pendingReaderEventReward && (
                 <span className="badge badge-warn" data-testid="hand-mode-badge">
-                  EXCHANGE MODE — Click 1 Card to Trade for {view.pendingReaderEventReward.eventCard.shortLabel}
+                  SWAP — Click 1 Card to Trade for {view.pendingReaderEventReward.eventCard.shortLabel}
                 </span>
               )}
             </div>
             <span className="brand-sub">
               {canSelectEventRewardExchange
-                ? 'Select 1 card from your hand to send to the Veil in exchange for the resolved Event card'
+                ? 'Pick 1 card from your hand to send to the Veil in exchange for the Event card'
                 : canSelectSacrifice
-                  ? 'Click cards to sacrifice for obstacle (not activating elemental power)'
+                  ? 'Click card(s) to spend toward the obstacle cost'
                   : needsHandDiscard
-                    ? 'Click card to discard to Veil'
+                    ? 'Click a card to discard to the Veil'
                     : canPickElementalHandCard
-                      ? 'Click any card to activate its element (consumes card → Veil)'
+                      ? 'Click a card to use its element (goes to Veil)'
                       : ''}
             </span>
           </div>

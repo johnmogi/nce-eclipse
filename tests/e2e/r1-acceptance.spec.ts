@@ -63,7 +63,7 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
     await page.getByTestId('end-turn-btn').click();
 
     // 5. Turn 2: Bot runs its own Elemental Prep autonomously, then prompts Human as Reader!
-    const adviseBadBtn = page.getByRole('button', { name: 'Advise: BAD' });
+    const adviseBadBtn = page.getByTestId('advise-bad-btn');
     await expect(adviseBadBtn).toBeVisible({ timeout: 12_000 });
     await page.screenshot({ path: path.join(SHOT_DIR, '04-turn2-human-reader-for-bot.png'), fullPage: true });
     await adviseBadBtn.click();
@@ -122,8 +122,8 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
 
     await expect(page.getByTestId('veil-zone')).toContainText(/[1-9]\d* card/);
     await expect(page.getByText('Cleared by Your Lineage')).toBeVisible();
-    await expect(page.getByTestId('resolve-event-btn')).toContainText('Claim Card (No Sacrifice Needed)');
-    await expect(page.getByRole('button', { name: 'Leave for Next Player' })).toBeVisible();
+    await expect(page.getByTestId('resolve-event-btn')).toContainText('Claim Free (No Cost Needed)');
+    await expect(page.getByTestId('abandon-center-btn')).toBeVisible();
     await page.screenshot({ path: path.join(SHOT_DIR, '07-reject-replace-zero-cost-trial.png'), fullPage: true });
 
     await page.getByTestId('resolve-event-btn').click();
@@ -194,12 +194,12 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
     const seedInput = page.locator('input[placeholder="custom seed"]');
     await expect(seedInput).toHaveValue('eclipse-me-001');
 
-    // 1. Verify Board Set comes FIRST, then 1. Elemental Prep is active
+    // 1. Verify Board Set comes FIRST, then 1. Play Effect is active
     const stepper = page.locator('.turn-stepper');
     await expect(stepper).toContainText('Board Set');
-    await expect(stepper).toContainText('1. Elemental Prep');
+    await expect(stepper).toContainText('1. Play Effect');
     await expect(stepper.locator('.turn-step-pill.step-done', { hasText: 'Board Set' })).toBeVisible();
-    await expect(stepper.locator('.turn-step-pill.step-current', { hasText: '1. Elemental Prep' })).toBeVisible();
+    await expect(stepper.locator('.turn-step-pill.step-current', { hasText: '1. Play Effect' })).toBeVisible();
 
     // 2. Select 8♦ (Earth 3 VP) and target BOTH Board (Center + Parallel) AND Deck of Days (Immediate Future)
     await page.locator('.hand-cards-grid .card-chip', { hasText: '8♦' }).click();
@@ -245,11 +245,11 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
     // Pursue -> Center (8♥) + Left Event (6♠ Barrier) flip face-up!
     await page.getByTestId('accept-center-btn').click();
     await expect(page.getByTestId('revealed-hand-mode-bar')).toBeVisible();
-    await expect(page.getByTestId('hand-mode-badge')).toContainText('SACRIFICE MODE');
+    await expect(page.getByTestId('hand-mode-badge')).toContainText('PAY COST');
 
-    // Switch clearly to Elemental Intervention mode -> badge flips to ELEMENTAL MODE!
+    // Switch clearly to Play Effect mode -> badge flips to PLAY EFFECT!
     await page.getByTestId('mode-elemental-btn').click();
-    await expect(page.getByTestId('hand-mode-badge')).toContainText('ELEMENTAL MODE');
+    await expect(page.getByTestId('hand-mode-badge')).toContainText('PLAY EFFECT');
 
     // Activate 8♣ (Fire) on revealed Left Event (6♠) -> burns 6♠ and flips a real replacement Event (4♥)!
     await page.locator('.hand-cards-grid .card-chip', { hasText: '8♣' }).click();
@@ -276,13 +276,13 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
 
     // Reject 9♣ -> replacement 3♦ (off-color for Fire Bot!) vs 2♠ Trial -> Abandon 3♦ -> Finish Turn 1
     await page.getByTestId('reject-center-btn').click();
-    await page.getByRole('button', { name: 'Leave for Next Player' }).click();
+    await page.getByTestId('abandon-center-btn').click();
     await expect(page.getByTestId('end-turn-btn')).toBeVisible();
     await page.getByTestId('end-turn-btn').click();
 
     // Turn 2: Bot evaluates 3♦ (unhelpful off-color) -> declines to Veil -> takes normal turn -> prompts Human to offer Turn 2 Reading!
-    await expect(page.getByRole('button', { name: 'Advise: GOOD' })).toBeVisible({ timeout: 12_000 });
-    await expect(page.getByRole('button', { name: 'Advise: BAD' })).toBeVisible();
+    await expect(page.getByTestId('advise-good-btn')).toBeVisible({ timeout: 12_000 });
+    await expect(page.getByTestId('advise-bad-btn')).toBeVisible();
     await expect(page.getByText('Round 1 · Turn 2')).toBeVisible();
   });
 });

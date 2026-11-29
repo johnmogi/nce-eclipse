@@ -387,12 +387,12 @@ export function ActionDock({
         <div className="action-row">
           <div>
             <h2 className="decision-title">
-              Abandoned Card Available — Claim Free or Decline for Normal Turn
+              Free Card Left on Board — Take It or Discard It?
             </h2>
             <div className="brand-sub">
               {view.ruleset.abandonedClaimPolicy === 'free_no_prep'
-                ? 'Claiming takes Center as free Treasure (forfeiting this turn’s Reading & ordinary Elemental Prep). Declining sends it to the Veil and starts your full turn. Earned free Reader Bonuses remain usable below!'
-                : 'Claim freely (forfeiting Reading) or decline to the Veil for a fresh Reading.'}
+                ? 'Taking this card is free, but skips your Reading and Effect this turn. Discarding it starts your normal turn.'
+                : 'Take this card for free (skips Reading) or discard it for a fresh card.'}
             </div>
           </div>
           <div className="toolbar-group">
@@ -406,8 +406,8 @@ export function ActionDock({
               }
             >
               {view.ruleset.abandonedClaimPolicy === 'free_no_prep'
-                ? 'Claim Free Treasure (Skips Reading & Prep)'
-                : 'Claim Free Treasure'}
+                ? 'Take Free Card (Skips Reading)'
+                : 'Take Free Card'}
             </button>
             <button
               type="button"
@@ -419,8 +419,8 @@ export function ActionDock({
               }
             >
               {view.ruleset.abandonedClaimPolicy === 'free_no_prep'
-                ? 'Decline to Veil & Start Normal Turn'
-                : 'Decline to Veil & Read New Card'}
+                ? 'Discard & Take Normal Turn'
+                : 'Discard & Draw New Card'}
             </button>
           </div>
         </div>
@@ -430,16 +430,16 @@ export function ActionDock({
             <h2 className="decision-title">
               {canActAsReader
                 ? isHumanVsBot && view.currentReading.readerId === humanPlayerId
-                  ? `You are the Reader for ${activePlayer.name} (Bot) — Advise GOOD or BAD`
-                  : `Reader (${view.currentReading.readerName}): Inspect Center & Advise ${activePlayer.name}`
-                : `Waiting for ${view.currentReading.readerName}'s Reading`}
+                  ? `Read for ${activePlayer.name} — Tell Them GOOD or BAD`
+                  : `Reader (${view.currentReading.readerName}): Tell ${activePlayer.name} GOOD or BAD`
+                : `Waiting for ${view.currentReading.readerName}’s Reading`}
             </h2>
             <div className="brand-sub">
               {canActAsReader
                 ? isEventCardRewardPolicy(view.ruleset.readerBonusPolicy)
-                  ? `Center is privately visible to you on the Shared Board above. Tell the truth or bluff — if followed, you may claim (hand < ${view.ruleset.readerEventFreeThreshold ?? 3}) or exchange 1 card for the encounter’s resolved Minor Event.`
-                  : 'Center is privately visible to you on the Shared Board above. Tell the truth or bluff — if followed, you earn a free Tier-1 Reader Bonus next turn.'
-                : 'Center stays concealed until the Reader delivers GOOD or BAD advice.'}
+                  ? `You can see Center above. Tell the truth or bluff — if they follow your advice, you can claim or swap for the Event card.`
+                  : 'You can see Center above. Tell the truth or bluff — if they follow your advice, you earn a free bonus next turn.'
+                : 'Center stays face-down until the Reader says GOOD or BAD.'}
             </div>
           </div>
           <div className="toolbar-group">
@@ -448,6 +448,7 @@ export function ActionDock({
                 <button
                   type="button"
                   className="btn btn-primary"
+                  data-testid="advise-good-btn"
                   onClick={() =>
                     onSendCommand({
                       type: 'GiveReading',
@@ -456,11 +457,12 @@ export function ActionDock({
                     })
                   }
                 >
-                  Advise: GOOD
+                  Tell GOOD
                 </button>
                 <button
                   type="button"
                   className="btn btn-danger"
+                  data-testid="advise-bad-btn"
                   onClick={() =>
                     onSendCommand({
                       type: 'GiveReading',
@@ -469,7 +471,7 @@ export function ActionDock({
                     })
                   }
                 >
-                  Advise: BAD
+                  Tell BAD
                 </button>
               </>
             ) : controlMode === 'hotseat' ? (
@@ -480,7 +482,7 @@ export function ActionDock({
                   onSwitchViewer({ role: 'player', playerId: view.currentReading!.readerId })
                 }
               >
-                Switch to {view.currentReading.readerName} (Hotseat)
+                Switch to {view.currentReading.readerName}
               </button>
             ) : null}
           </div>
@@ -490,8 +492,8 @@ export function ActionDock({
           <div>
             <h2 className="decision-title">
               {isHumanVsBot && view.currentReading.readerId !== humanPlayerId
-                ? 'Bot advises: '
-                : `${view.currentReading.readerName} advises: `}
+                ? 'Bot says: '
+                : `${view.currentReading.readerName} says: `}
               <span
                 className={
                   view.currentReading.advice === 'good' ? 'badge badge-ok' : 'badge badge-danger'
@@ -502,8 +504,8 @@ export function ActionDock({
             </h2>
             <div className="brand-sub">
               {view.ruleset.replaceCenterOnDiscard
-                ? 'Center remains concealed. Accept to flip Center & Event — or Reject it face-up to the Veil to draw & flip a fresh replacement + Event.'
-                : 'Center remains concealed. Pursue to flip Center & Event, or Discard to Veil.'}
+                ? 'Keep Center and flip the Board — or reject it to the Veil and draw a replacement.'
+                : 'Keep Center and flip the Board, or discard it to the Veil.'}
             </div>
           </div>
           <div className="toolbar-group">
@@ -517,9 +519,7 @@ export function ActionDock({
                     onSendCommand({ type: 'PursueCenter', playerId: view.activePlayerId })
                   }
                 >
-                  {view.ruleset.replaceCenterOnDiscard
-                    ? 'Accept & Flip Center'
-                    : 'Pursue Center Card'}
+                  {view.ruleset.replaceCenterOnDiscard ? 'Keep & Flip' : 'Keep Center'}
                 </button>
                 <button
                   type="button"
@@ -529,9 +529,7 @@ export function ActionDock({
                     onSendCommand({ type: 'DiscardCenter', playerId: view.activePlayerId })
                   }
                 >
-                  {view.ruleset.replaceCenterOnDiscard
-                    ? 'Reject to Veil & Draw New Card'
-                    : 'Discard to Veil'}
+                  {view.ruleset.replaceCenterOnDiscard ? 'Reject & Redraw' : 'Discard'}
                 </button>
               </>
             ) : controlMode === 'hotseat' ? (
@@ -551,16 +549,16 @@ export function ActionDock({
             <div>
               <h2 className="decision-title">
                 {liveReconciliation.reality === 'major_resonance'
-                  ? 'Major Resonance — Claim Center Cleanly'
+                  ? 'Court Resonance — Claim Center Free'
                   : liveReconciliation.reality === 'treasure'
-                    ? 'Treasure Revealed — Free Claim'
+                    ? 'Treasure — Claim Center Free'
                     : liveReconciliation.reality === 'barrier'
                       ? liveReconciliation.passes && selectedSacrificeIds.length === 0
-                        ? `Barrier (${liveReconciliation.eventVP} VP) — Cleared by Your Lineage`
-                        : `Barrier (${liveReconciliation.eventVP} VP) — Sacrifice to Claim or Abandon`
+                        ? `Barrier (Need ${liveReconciliation.eventVP} VP) — Cleared by Your Lineage`
+                        : `Barrier (Need ${liveReconciliation.eventVP} VP) — Pay Cost or Pass`
                       : liveReconciliation.passes && selectedSacrificeIds.length === 0
-                        ? `Elemental Trial (> ${liveReconciliation.eventVP} VP) — Cleared by Your Lineage`
-                        : `Elemental Trial (> ${liveReconciliation.eventVP} VP) — Sacrifice to Claim or Abandon`}
+                        ? `Trial (> ${liveReconciliation.eventVP} VP) — Cleared by Your Lineage`
+                        : `Trial (> ${liveReconciliation.eventVP} VP) — Pay Cost or Pass`}
               </h2>
               <div className="brand-sub">{liveReconciliation.requiredCondition}</div>
             </div>
@@ -579,14 +577,14 @@ export function ActionDock({
                 }
               >
                 {liveReconciliation.reality === 'major_resonance'
-                  ? 'Claim Card (Major Resonance)'
+                  ? 'Claim Card (Free)'
                   : liveReconciliation.reality === 'treasure'
                     ? 'Claim Treasure'
                     : !liveReconciliation.passes
-                      ? 'Select Sacrifice Card(s) Below'
+                      ? 'Pick Card(s) Below to Pay'
                       : selectedSacrificeIds.length === 0
-                        ? 'Claim Card (No Sacrifice Needed)'
-                        : `Sacrifice ${selectedSacrificeIds.length} Card${
+                        ? 'Claim Free (No Cost Needed)'
+                        : `Spend ${selectedSacrificeIds.length} Card${
                             selectedSacrificeIds.length === 1 ? '' : 's'
                           } & Claim`}
               </button>
@@ -595,12 +593,13 @@ export function ActionDock({
                   <button
                     type="button"
                     className="btn"
+                    data-testid="abandon-center-btn"
                     disabled={!canActAsActivePlayer}
                     onClick={() =>
                       onSendCommand({ type: 'AbandonCenter', playerId: view.activePlayerId })
                     }
                   >
-                    Leave for Next Player
+                    Pass (Leave on Board)
                   </button>
                 )}
               {selectedSacrificeIds.length > 0 && (
@@ -657,7 +656,7 @@ export function ActionDock({
               </div>
             )}
 
-          {/* Unambiguous Sacrifice vs Revealed-Board Elemental Intervention Switcher */}
+          {/* Unambiguous Pay Cost vs Play Effect Switcher */}
           {canUseRevealedBoardHandElemental && (
             <div className="bonus-cta-strip" data-testid="revealed-hand-mode-bar">
               <div className="bonus-cta-meta">
@@ -665,8 +664,8 @@ export function ActionDock({
                   className={`badge ${isRevealedElementalActive ? 'badge-ok' : 'badge-warn'}`}
                 >
                   {isRevealedElementalActive
-                    ? 'ELEMENTAL INTERVENTION ACTIVE — Consumes 1 hand card → Veil (1/turn)'
-                    : 'Optional: Intervene on Revealed Board (1 ordinary action left)'}
+                    ? 'PLAY EFFECT — Click a hand card to change the Board (goes to Veil)'
+                    : 'Want to change the Board first? (1 effect left this turn)'}
                 </span>
               </div>
               <div className="toolbar-group">
@@ -682,7 +681,7 @@ export function ActionDock({
                   {liveReconciliation.reality === 'treasure' ||
                   liveReconciliation.reality === 'major_resonance'
                     ? 'Claim Mode'
-                    : 'Sacrifice Mode'}
+                    : 'Pay Cost'}
                 </button>
                 <button
                   type="button"
@@ -693,7 +692,7 @@ export function ActionDock({
                     onSetRevealedHandMode('elemental');
                   }}
                 >
-                  ⚡ Elemental Intervention (1 left)
+                  ⚡ Play Effect
                 </button>
               </div>
             </div>
@@ -836,13 +835,13 @@ export function ActionDock({
             <div>
               <h2 className="decision-title">
                 {view.ruleset.elementalTiming === 'before_reading'
-                  ? 'Step 1 · Board Set Complete — Optional Elemental Prep (Before Reading)'
-                  : 'Optional Elemental Action (1 per turn)'}
+                  ? 'Play an Effect — or Get a Reading'
+                  : 'Play an Effect — or End Turn'}
               </h2>
               <div className="brand-sub">
                 {view.ruleset.elementalTiming === 'before_reading'
-                  ? 'Board is populated. Click any card in your hand below to act before Reading — or proceed to Reading and save your 1 ordinary action for after the Board reveals.'
-                  : 'Play 1 elemental card from hand or finish your turn.'}
+                  ? 'Board is dealt. Click a card in your hand to play its effect now — or skip to Reading and save your effect for after the Board flips.'
+                  : 'Play 1 effect card from your hand, or end your turn.'}
               </div>
             </div>
             <div className="toolbar-group">
@@ -856,7 +855,7 @@ export function ActionDock({
                     onSendCommand({ type: 'AdvanceToReading', playerId: view.activePlayerId })
                   }
                 >
-                  Proceed to Reading →
+                  Get Reading →
                 </button>
               ) : (
                 <button
@@ -866,7 +865,7 @@ export function ActionDock({
                   disabled={!canActAsActivePlayer}
                   onClick={() => onSendCommand({ type: 'EndTurn', playerId: view.activePlayerId })}
                 >
-                  Finish Turn →
+                  End Turn →
                 </button>
               )}
             </div>
@@ -925,9 +924,7 @@ export function ActionDock({
               disabled={!canActAsActivePlayer}
               onClick={() => onSendCommand({ type: 'EndTurn', playerId: view.activePlayerId })}
             >
-              {endTurnDescriptor?.expiryWarning
-                ? 'Finish Turn Anyway (Expires Bonus) →'
-                : 'Finish Turn →'}
+              {endTurnDescriptor?.expiryWarning ? 'End Turn (Lose Bonus) →' : 'End Turn →'}
             </button>
           </div>
 
@@ -957,6 +954,7 @@ export function ActionDock({
       {view.phase !== 'AWAITING_EARTH_REORDER' &&
         view.phase !== 'AWAITING_MARKET' &&
         view.phase !== 'AWAITING_MAJOR_CONTENTION' &&
+        view.phase !== 'AWAITING_READER_EVENT_REWARD' &&
         view.status === 'playing' &&
         isBonusWindow &&
         availableBonuses.length > 0 && (

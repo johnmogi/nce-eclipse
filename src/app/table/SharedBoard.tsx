@@ -107,7 +107,7 @@ export function SharedBoard({
           <div className="table-zone-title">SHARED BOARD</div>
           {view.phase === 'AWAITING_ELEMENTAL_ACTION' && (
             <span className="badge badge-ok" data-testid="board-filled-badge">
-              ✓ Board Filled ({view.board.event.length + view.board.center.length + view.board.parallel.length}/3) · Turn {view.turn}
+              ✓ {view.board.event.length + view.board.center.length + view.board.parallel.length}/3 Cards Dealt
             </span>
           )}
         </div>
@@ -276,8 +276,8 @@ export function SharedBoard({
         </div>
         <div className="table-zone-sub">
           {eventClickable || centerClickable || parallelClickable
-            ? 'Click an occupied Board slot to target'
-            : 'Dedicated Parallel chamber holds Classic Courts (1-turn dormancy)'}
+            ? 'Click a highlighted Board card'
+            : 'Parallel holds active Court cards'}
         </div>
       </div>
 

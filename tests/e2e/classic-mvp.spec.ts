@@ -71,7 +71,7 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
     await page.getByTestId('end-turn-btn').click();
 
     // Turn 2: K♠ awakens (Active), J♥ arrives -> LIFO sends J♥ to Veil, K♠ remains Active in Parallel!
-    await expect(page.getByRole('button', { name: 'Advise: GOOD' })).toBeVisible({ timeout: 12_000 });
+    await expect(page.getByTestId('advise-good-btn')).toBeVisible({ timeout: 12_000 });
     await expect(page.getByTestId('board-slot-parallel')).toContainText('K♠');
     await expect(page.getByTestId('board-slot-parallel')).toContainText('Active');
     await page.getByTestId('veil-zone').click();
@@ -96,7 +96,7 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
     await page.getByTestId('end-turn-btn').click();
 
     // Round 1 Turn 2: Human advises BAD -> Bot follows & discards -> grants Human a Free Reader Bonus!
-    const adviseBad = page.getByRole('button', { name: 'Advise: BAD' });
+    const adviseBad = page.getByTestId('advise-bad-btn');
     await expect(adviseBad).toBeVisible({ timeout: 12_000 });
     await adviseBad.click();
 
@@ -140,7 +140,7 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
         if (await resolveBtn.isEnabled()) {
           await resolveBtn.click();
         } else {
-          await page.getByRole('button', { name: 'Leave for Next Player' }).click();
+          await page.getByTestId('abandon-center-btn').click();
         }
       }
     }
@@ -152,7 +152,7 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
     await page.getByTestId('end-turn-btn').click();
 
     // Round 2 Turn 4: Bot takes Prep then prompts Human as Reader -> advise GOOD -> Round 2 ends -> Trading Market opens!
-    const adviseGood = page.getByRole('button', { name: 'Advise: GOOD' });
+    const adviseGood = page.getByTestId('advise-good-btn');
     await expect(adviseGood).toBeVisible({ timeout: 12_000 });
     await adviseGood.click();
 
@@ -210,7 +210,7 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
     await page.getByTestId('end-turn-btn').click();
 
     // Turn 2: Human advises BAD -> Bot follows & rejects -> faces replacement encounter -> Human (Reader) receives Reader Event-Card Reward panel!
-    const adviseBad = page.getByRole('button', { name: 'Advise: BAD' });
+    const adviseBad = page.getByTestId('advise-bad-btn');
     await expect(adviseBad).toBeVisible({ timeout: 12_000 });
     await adviseBad.click();
 
