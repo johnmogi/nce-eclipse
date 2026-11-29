@@ -137,6 +137,7 @@ export interface Ruleset {
   readonly majorDefaultDeparture?: MajorDeparturePolicy; // Default 'lifo' (arriving exits; incumbent stays)
   readonly twoSlotTriangulationMode?: 'three_slots_only' | 'parallel_plus_board'; // Opt-in deliberate 2-slot Triangulation rule
   readonly autoClaimTreasures?: boolean; // RD-16 Option B: auto-claim zero-decision Treasures (7-9) while keeping Barriers/Trials manual
+  readonly immediateBoardRefillOnClaim?: boolean; // Immediately slide/refill vacated Center/Event slots on active player's turn (can trigger Eclipses)
   readonly eclipseCardDisposition?: EclipseCardDisposition; // Default 'both_to_veil' + persistent trophy beside Ace
   readonly l11TargetRank: number; // 0 = play until Days exhausted
   readonly stopOnTargetRank: boolean;
@@ -257,7 +258,8 @@ export type MajorContentionResumeContext =
   | 'populate_center_pre_elemental'
   | 'populate_parallel'
   | 'discard_replacement'
-  | 'revealed_event_replacement';
+  | 'revealed_event_replacement'
+  | 'post_encounter_refill';
 
 export interface PendingMajorContentionState {
   readonly playerId: string;

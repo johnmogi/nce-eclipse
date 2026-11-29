@@ -159,6 +159,10 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
     // Trading Market MUST open automatically after Round 2!
     const marketPanel = page.getByTestId('market-panel');
     await expect(marketPanel).toBeVisible({ timeout: 15_000 });
+    // Acknowledge Eclipse Spotlight if Turn 4's immediate post-claim refill triggered a live Eclipse!
+    while (await page.getByTestId('acknowledge-eclipse-btn').isVisible().catch(() => false)) {
+      await page.getByTestId('acknowledge-eclipse-btn').click();
+    }
     await page.screenshot({ path: path.join(SHOT_DIR, 'mvp-04-trading-market-open.png'), fullPage: true });
 
     // Test on-demand Ask Bot for Offer button (two-sided market in Human vs Bot)

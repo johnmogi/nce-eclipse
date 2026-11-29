@@ -84,6 +84,7 @@ const BASE_E_DEFAULTS = {
   abandonedClaimPolicy: 'free_no_prep' as const,
   majorContentionEnabled: true,
   majorDefaultDeparture: 'lifo' as const,
+  immediateBoardRefillOnClaim: true,
   eclipseCardDisposition: 'both_to_veil' as const,
   maxElementalActionsPerTurn: 1 as const,
   elementalNativePrimaryBonusVP: 0,

@@ -152,18 +152,16 @@ describe('Classic MVP Re-Scaffold — Complete Court Lifecycle, Eclipse, Triangu
       ]
     });
 
-    // Advance P2 cleanly to Rank 7 lineage for deterministic Rank-7 contention fixture
-    const rank7P2State: GameState = (() => {
+    // Promote P1 to Rank 7 before ResolveEvent so immediate post-claim refill pauses for Rank-7 P1!
+    const rank7P1State: GameState = (() => {
       let cur = mustDispatch(s, { type: 'AdvanceToReading', playerId: 'p1' });
       cur = mustDispatch(cur, { type: 'GiveReading', playerId: 'p2', advice: 'good' });
       cur = mustDispatch(cur, { type: 'PursueCenter', playerId: 'p1' });
-      cur = mustDispatch(cur, { type: 'ResolveEvent', playerId: 'p1', sacrificeCardIds: [] });
-      // Promote P2 to Rank 7 by moving classic-fire-07 from days into P2 lineage cleanly
       const fire7Idx = cur.days.indexOf('classic-fire-07');
       const daysWithout7 = cur.days.filter((id) => id !== 'classic-fire-07');
       expect(fire7Idx).toBeGreaterThanOrEqual(0);
       const nextPlayers = cur.players.map((p, idx) =>
-        idx === 1
+        idx === 0
           ? {
               ...p,
               lineage: {
@@ -178,13 +176,17 @@ describe('Classic MVP Re-Scaffold — Complete Court Lifecycle, Eclipse, Triangu
       return { ...cur, days: daysWithout7, players: nextPlayers };
     })();
 
-    // EndTurn for P1 -> Turn 2 active player is Rank-7 P2 -> K♣ contends with J♦ -> pauses!
-    const pausedRes = dispatch(rank7P2State, { type: 'EndTurn', playerId: 'p1' });
+    // ResolveEvent for Rank-7 P1 -> immediate post-claim refill draws K♣ contending with J♦ -> pauses!
+    const pausedRes = dispatch(rank7P1State, {
+      type: 'ResolveEvent',
+      playerId: 'p1',
+      sacrificeCardIds: []
+    });
     expect(pausedRes.ok).toBe(true);
     if (!pausedRes.ok) return;
     const paused = pausedRes.state;
     expect(paused.phase).toBe('AWAITING_MAJOR_CONTENTION');
-    expect(paused.pendingMajorContention?.playerId).toBe('p2');
+    expect(paused.pendingMajorContention?.playerId).toBe('p1');
     expect(paused.pendingMajorContention?.incumbentCardId).toBe('classic-earth-prince');
     expect(paused.pendingMajorContention?.arrivingCardId).toBe('classic-fire-king');
     expect(checkInvariants(paused).ok).toBe(true);
@@ -192,28 +194,28 @@ describe('Classic MVP Re-Scaffold — Complete Court Lifecycle, Eclipse, Triangu
     // Outcome A: Keep resident J♦, exit arriving K♣
     const outA = mustDispatch(paused, {
       type: 'ChooseMajorExit',
-      playerId: 'p2',
+      playerId: 'p1',
       cardId: 'classic-fire-king'
     });
     expect(outA.board.parallel).toEqual(['classic-earth-prince']);
     expect(outA.veil).toContain('classic-fire-king');
     expect(outA.board.event).toEqual(['classic-water-04']);
     expect(outA.board.center).toEqual(['classic-air-09']);
-    expect(outA.phase).toBe('AWAITING_ELEMENTAL_ACTION');
+    expect(outA.phase).toBe('READY_TO_END_TURN');
     expect(checkInvariants(outA).ok).toBe(true);
 
-    // Outcome B: Exit resident J♦, welcome arriving K♣ dormant until Turn 3
+    // Outcome B: Exit resident J♦, welcome arriving K♣ dormant until Turn 2
     const outB = mustDispatch(paused, {
       type: 'ChooseMajorExit',
-      playerId: 'p2',
+      playerId: 'p1',
       cardId: 'classic-earth-prince'
     });
     expect(outB.board.parallel).toEqual(['classic-fire-king']);
     expect(outB.veil).toContain('classic-earth-prince');
-    expect(outB.majorPending.some((m) => m.cardId === 'classic-fire-king' && m.dormantUntilTurn === 3)).toBe(true);
+    expect(outB.majorPending.some((m) => m.cardId === 'classic-fire-king' && m.dormantUntilTurn === 2)).toBe(true);
     expect(outB.board.event).toEqual(['classic-water-04']);
     expect(outB.board.center).toEqual(['classic-air-09']);
-    expect(outB.phase).toBe('AWAITING_ELEMENTAL_ACTION');
+    expect(outB.phase).toBe('READY_TO_END_TURN');
     expect(checkInvariants(outB).ok).toBe(true);
   });
 
@@ -524,20 +526,19 @@ describe('Classic MVP Re-Scaffold — Complete Court Lifecycle, Eclipse, Triangu
     expect(s.phase).toBe('AWAITING_ELEMENTAL_ACTION');
     expect(s.currentReading).toBeNull();
 
-    // Finish Turn 1 cleanly -> Turn 2 MUST also emit TurnStarted -> Board Filled (3/3) -> AWAITING_ELEMENTAL_ACTION!
+    // Finish Turn 1 cleanly: ResolveEvent IMMEDIATELY refills vacated Board slots (3/3), and Turn 2 opens with Board filled (3/3) -> AWAITING_ELEMENTAL_ACTION!
     s = mustDispatch(s, { type: 'AdvanceToReading', playerId: 'p1' });
     s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'good' });
     s = mustDispatch(s, { type: 'PursueCenter', playerId: 'p1' });
     s = mustDispatch(s, { type: 'ResolveEvent', playerId: 'p1', sacrificeCardIds: [] });
+    expect(s.board.event.length).toBe(1);
+    expect(s.board.center.length).toBe(1);
+    expect(s.board.parallel.length).toBe(1);
     s = mustDispatch(s, { type: 'EndTurn', playerId: 'p1' });
 
     expect(s.turn).toBe(2);
     const t2TurnStartIdx = s.events.findIndex((e) => e.turn === 2 && e.type === 'TurnStarted');
-    const t2EventFillIdx = s.events.findIndex(
-      (e) => e.turn === 2 && e.type === 'CardMoved' && e.reason === 'populate-event-concealed'
-    );
     expect(t2TurnStartIdx).toBeGreaterThan(-1);
-    expect(t2EventFillIdx).toBeGreaterThan(t2TurnStartIdx);
     expect(s.board.event.length).toBe(1);
     expect(s.board.center.length).toBe(1);
     expect(s.board.parallel.length).toBe(1);

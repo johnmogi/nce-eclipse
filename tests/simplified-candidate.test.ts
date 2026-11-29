@@ -117,7 +117,7 @@ describe('Classic Simplified v1.0 Candidate (poker-proto-e-simplified) & RD-19 W
       overrideDaysTop: [
         'classic-air-prince',   // J♠ -> Parallel Slot 1/2
         'classic-fire-queen',   // Q♣ -> Parallel Slot 2/2
-        'classic-earth-08',     // Event
+        'classic-earth-06',     // Event: 6♦ Barrier (stays manual so we inspect post-DiscardCenter state directly)
         'classic-air-05',       // Center
         'classic-earth-king',   // K♦ -> 3rd non-matching Court -> Sliding FIFO evicts J♠ -> Veil, keeping [Q♣, K♦]!
         'classic-fire-07'       // Replacement Center
@@ -162,5 +162,36 @@ describe('Classic Simplified v1.0 Candidate (poker-proto-e-simplified) & RD-19 W
       const p1View = projectView(snap.state, { role: 'player', playerId: 'p1' });
       expect(p1View.board.parallel.length).toBe(2);
     }
+  });
+
+  it('6. Immediate Slide/Refill on Claim: taking a card fills the vacated Board slot immediately and CAN trigger an Eclipse for the active player', () => {
+    let s = createGame(simplified, 'simp-refill-eclipse', {
+      overrideHands: [
+        ['classic-earth-05', 'classic-fire-06', 'classic-water-08'],
+        ['classic-fire-04', 'classic-earth-09']
+      ],
+      overrideDaysTop: [
+        'classic-fire-king',  // K♣ -> Parallel Slot 1/2
+        'classic-earth-08',   // T1 Event: 8♦ Treasure (auto-claims!)
+        'classic-air-05',     // T1 Center: 5♠
+        'classic-water-king', // Next card in Days: K♥ -> matches K♣ when refilling Center!
+        'classic-fire-07',    // Replacement concealed Center after K♥ Eclipses
+        'classic-earth-06'    // Replacement concealed Event
+      ]
+    });
+
+    expect(s.board.parallel).toEqual(['classic-fire-king']);
+    expect(s.players[0]!.eclipseCount).toBe(0);
+
+    s = mustDispatch(s, { type: 'AdvanceToReading', playerId: 'p1' });
+    s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'good' });
+    s = mustDispatch(s, { type: 'PursueCenter', playerId: 'p1' });
+
+    // P1 claimed 5♠ -> vacated Center immediately refilled from Days -> drew K♥ -> ECLIPSE for P1 on Turn 1!
+    expect(s.players[0]!.eclipseCount).toBe(1);
+    expect(s.board.center).toEqual(['classic-fire-07']);
+    expect(s.centerRevealed).toBe(false);
+    expect(s.events.some((e) => e.type === 'EclipseFormed' && e.actor === 'p1')).toBe(true);
+    expect(checkInvariants(s).ok).toBe(true);
   });
 });

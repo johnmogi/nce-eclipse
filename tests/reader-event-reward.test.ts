@@ -51,10 +51,12 @@ describe('Experimental Ruleset — Reader Event-Card Reward (Take <3 / Exchange 
     expect(s.players[1]!.pendingReaderBonuses.length).toBe(0);
     expect(checkInvariants(s).ok).toBe(true);
 
-    // P2 takes 2♥ -> immediately evolves A♥ -> 2♥!
+    // P2 takes 2♥ -> immediately evolves A♥ -> 2♥ AND vacated Event slot immediately refills with a fresh concealed card!
     s = mustDispatch(s, { type: 'ResolveReaderEventReward', playerId: 'p2', action: 'take' });
     expect(s.phase).toBe('READY_TO_END_TURN');
-    expect(s.board.event.length).toBe(0);
+    expect(s.board.event.length).toBe(1);
+    expect(s.board.event[0]).not.toBe('classic-water-02');
+    expect(s.eventRevealed).toBe(false);
     expect(s.players[1]!.lineage.rank).toBe(2);
     expect(s.players[1]!.evolutionsCompleted).toBe(1);
     expect(checkInvariants(s).ok).toBe(true);

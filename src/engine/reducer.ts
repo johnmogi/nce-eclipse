@@ -720,6 +720,217 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
   };
 
   /**
+   * Immediate Slide/Refill on Claim/Clear:
+   * Immediately fills any vacated Center/Event/Parallel space face-down on the active player's
+   * turn so the Board never sits with empty holes — and any Court drawn during refill routes to
+   * Parallel and CAN immediately trigger an Eclipse (or Rank 7-9 Contention) for the active player!
+   */
+  const refillVacatedBoardSlots = (source: string): boolean => {
+    if (!state.ruleset.immediateBoardRefillOnClaim) return false;
+
+    // 1. Vacated Left Event -> refill concealed Event from Days first (matches setup/turn-refill order; untouched if paused for Reader Event Reward)
+    if (boardEvent.length === 0 && days.length > 0) {
+      const mctx = makeMajorBoardCtx();
+      const drawEv = drawNextMinorRoutingMajors(
+        mctx,
+        'event',
+        `${source}-refill-event`,
+        'post_encounter_refill'
+      );
+      syncFromMajorBoardCtx(mctx);
+      if (applyComboOutcomeIfAny(drawEv.outcome, `${source}-refill-event`)) {
+        return true;
+      }
+      if (drawEv.pendingContention) {
+        pendingMajorContention = drawEv.pendingContention;
+        phase = 'AWAITING_MAJOR_CONTENTION';
+        return true;
+      }
+      if (drawEv.minorCardId) {
+        const nextEvId = drawEv.minorCardId;
+        const nextEvCard = state.cards[nextEvId]!;
+        boardEvent.push(nextEvId);
+        eventRevealed = false;
+        newEvents.push(
+          makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
+            actor: 'system',
+            type: 'CardMoved',
+            affectedCardIds: [],
+            source,
+            reason: 'refill-event-after-clear',
+            visibility: 'public',
+            summary: `New Event card slid face-down into Left slot (${nextEvCard.backGroup} back).`,
+            payload: { from: 'days', to: 'event', concealed: true, backGroup: nextEvCard.backGroup }
+          })
+        );
+        newEvents.push(
+          makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
+            actor: 'system',
+            type: 'CardMoved',
+            affectedCardIds: [nextEvId],
+            source,
+            reason: 'refill-event-after-clear-admin',
+            visibility: 'admin_only',
+            summary: `[Admin] Refilled Left Event with concealed ${nextEvCard.label} (${eventCardToReality(nextEvCard)}, ${nextEvCard.vp} VP).`,
+            payload: { from: 'days', to: 'event', cardId: nextEvId }
+          })
+        );
+      }
+    }
+
+    // 2. Vacated Center -> slide concealed Minor from Parallel -> Center, OR draw concealed Minor from Days
+    if (boardCenter.length === 0) {
+      if (
+        !state.ruleset.emptyChamberMode &&
+        boardParallel.length > 0 &&
+        !isMajorCard(state.cards[boardParallel[0]!])
+      ) {
+        const slidId = boardParallel.shift()!;
+        const slidCard = state.cards[slidId]!;
+        boardCenter.push(slidId);
+        centerRevealed = false;
+        centerAbandoned = false;
+        abandonedByPlayerId = null;
+        newEvents.push(
+          makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
+            actor: 'system',
+            type: 'CardMoved',
+            affectedCardIds: [],
+            source,
+            reason: 'slide-parallel-to-center-after-take',
+            visibility: 'public',
+            summary: `Right chamber card slid face-down into Center (${slidCard.backGroup} back).`,
+            payload: { from: 'parallel', to: 'center', concealed: true }
+          })
+        );
+        newEvents.push(
+          makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
+            actor: 'system',
+            type: 'CardMoved',
+            affectedCardIds: [slidId],
+            source,
+            reason: 'slide-parallel-to-center-after-take-admin',
+            visibility: 'admin_only',
+            summary: `[Admin] Slid ${slidCard.label} from Right chamber into Center.`,
+            payload: { from: 'parallel', to: 'center', cardId: slidId }
+          })
+        );
+      } else if (days.length > 0) {
+        const mctx = makeMajorBoardCtx();
+        const drawCtr = drawNextMinorRoutingMajors(
+          mctx,
+          'center',
+          `${source}-refill-center`,
+          'post_encounter_refill'
+        );
+        syncFromMajorBoardCtx(mctx);
+        if (applyComboOutcomeIfAny(drawCtr.outcome, `${source}-refill-center`)) {
+          return true;
+        }
+        if (drawCtr.pendingContention) {
+          pendingMajorContention = drawCtr.pendingContention;
+          phase = 'AWAITING_MAJOR_CONTENTION';
+          return true;
+        }
+        if (drawCtr.minorCardId) {
+          const nextCtrId = drawCtr.minorCardId;
+          const nextCtrCard = state.cards[nextCtrId]!;
+          boardCenter.push(nextCtrId);
+          centerRevealed = false;
+          centerAbandoned = false;
+          abandonedByPlayerId = null;
+          newEvents.push(
+            makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
+              actor: 'system',
+              type: 'CardMoved',
+              affectedCardIds: [],
+              source,
+              reason: 'refill-center-after-take',
+              visibility: 'public',
+              summary: `New card slid face-down into Center from Deck of Days (${nextCtrCard.backGroup} back).`,
+              payload: {
+                from: 'days',
+                to: 'center',
+                concealed: true,
+                backGroup: nextCtrCard.backGroup
+              }
+            })
+          );
+          newEvents.push(
+            makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
+              actor: 'system',
+              type: 'CardMoved',
+              affectedCardIds: [nextCtrId],
+              source,
+              reason: 'refill-center-after-take-admin',
+              visibility: 'admin_only',
+              summary: `[Admin] Refilled Center with concealed ${nextCtrCard.label}.`,
+              payload: { from: 'days', to: 'center', cardId: nextCtrId }
+            })
+          );
+        }
+      }
+    }
+
+    // 3. Vacated Parallel (e.g. concealed Minor slid into Center) -> refill Parallel from Days
+    if (
+      !state.ruleset.emptyChamberMode &&
+      boardParallel.length === 0 &&
+      days.length > 0 &&
+      state.ruleset.boardOccupancyLimits.parallel >= 1
+    ) {
+      const rightId = days.shift()!;
+      const rightCard = state.cards[rightId]!;
+      if (state.ruleset.features.majors && isMajorCard(rightCard)) {
+        const mctx = makeMajorBoardCtx();
+        const arrival = resolveMajorArrival(
+          mctx,
+          rightId,
+          `${source}-refill-parallel`,
+          'post_encounter_refill'
+        );
+        syncFromMajorBoardCtx(mctx);
+        if (arrival.status === 'game_over') {
+          return applyComboOutcomeIfAny(arrival.outcome, `${source}-refill-parallel`);
+        }
+        if (arrival.status === 'awaiting_choice' && arrival.pendingContention) {
+          pendingMajorContention = arrival.pendingContention;
+          phase = 'AWAITING_MAJOR_CONTENTION';
+          return true;
+        }
+      } else {
+        boardParallel.push(rightId);
+        newEvents.push(
+          makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
+            actor: 'system',
+            type: 'CardMoved',
+            affectedCardIds: [],
+            source,
+            reason: 'refill-parallel-after-slide',
+            visibility: 'public',
+            summary: `Right chamber refilled face-down (${rightCard.backGroup} back).`,
+            payload: { from: 'days', to: 'parallel', concealed: true, backGroup: rightCard.backGroup }
+          })
+        );
+        newEvents.push(
+          makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
+            actor: 'system',
+            type: 'CardMoved',
+            affectedCardIds: [rightId],
+            source,
+            reason: 'refill-parallel-after-slide-admin',
+            visibility: 'admin_only',
+            summary: `[Admin] Refilled Right chamber with concealed ${rightCard.label}.`,
+            payload: { from: 'days', to: 'parallel', cardId: rightId }
+          })
+        );
+      }
+    }
+
+    return false;
+  };
+
+  /**
    * RD-16 Option B: Auto-claim zero-decision Treasures (Left Event 7-9) when enabled on the ruleset.
    * Keeps Barriers & Trials strictly manual so strategic abandonment is always preserved.
    */
@@ -795,8 +1006,14 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
       currentReading = null;
     }
 
-    if (!offerEventCardRewardOrDiscard(eligibleEventReward, 'event-treasure-resolved')) {
-      phase = resolvePostEncounterPhase();
+    const pausedForReward = offerEventCardRewardOrDiscard(
+      eligibleEventReward,
+      'event-treasure-resolved'
+    );
+    if (!refillVacatedBoardSlots(source)) {
+      if (!pausedForReward) {
+        phase = resolvePostEncounterPhase();
+      }
     }
     return true;
   };
@@ -996,14 +1213,16 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
       );
 
       claimCenterAndEvolve('ClaimAbandonedCard');
-      if (skipsPrepToo) {
-        const currentActive = players[state.activePlayerIndex]!;
-        phase =
-          currentActive.hand.length > state.ruleset.maxHandSize
-            ? 'AWAITING_HAND_DISCARD'
-            : 'READY_TO_END_TURN';
-      } else {
-        phase = resolvePostEncounterPhase();
+      if (!refillVacatedBoardSlots('ClaimAbandonedCard')) {
+        if (skipsPrepToo) {
+          const currentActive = players[state.activePlayerIndex]!;
+          phase =
+            currentActive.hand.length > state.ruleset.maxHandSize
+              ? 'AWAITING_HAND_DISCARD'
+              : 'READY_TO_END_TURN';
+        } else {
+          phase = resolvePostEncounterPhase();
+        }
       }
       break;
     }
@@ -1599,8 +1818,14 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
         currentReading = null;
       }
 
-      if (!offerEventCardRewardOrDiscard(eligibleEventReward, `event-${breakdown.reality}-resolved`)) {
-        phase = resolvePostEncounterPhase();
+      const pausedForReward = offerEventCardRewardOrDiscard(
+        eligibleEventReward,
+        `event-${breakdown.reality}-resolved`
+      );
+      if (!refillVacatedBoardSlots('ResolveEvent')) {
+        if (!pausedForReward) {
+          phase = resolvePostEncounterPhase();
+        }
       }
       break;
     }
@@ -1680,8 +1905,14 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
         currentReading = null;
       }
 
-      if (!offerEventCardRewardOrDiscard(eligibleAbandonReward, `event-${reality}-abandoned`)) {
-        phase = resolvePostEncounterPhase();
+      const pausedForAbandonReward = offerEventCardRewardOrDiscard(
+        eligibleAbandonReward,
+        `event-${reality}-abandoned`
+      );
+      if (!refillVacatedBoardSlots('AbandonCenter')) {
+        if (!pausedForAbandonReward) {
+          phase = resolvePostEncounterPhase();
+        }
       }
       break;
     }
@@ -1864,7 +2095,9 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
         });
       }
 
-      phase = resolvePostEncounterPhase();
+      if (!refillVacatedBoardSlots('ResolveReaderEventReward')) {
+        phase = resolvePostEncounterPhase();
+      }
       break;
     }
 
@@ -2860,6 +3093,32 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
               );
               populateParallelSlotFromDays('turn-refill');
             }
+          } else if (boardCenter.length > 0) {
+            // Center was already refilled face-down immediately when the prior player took/cleared a card
+            if (!populateParallelSlotFromDays('turn-refill')) {
+              const existingCenterCard = state.cards[boardCenter[0]!]!;
+              const canPrep = computeNextTurnPreElemental();
+              if (!state.ruleset.features.readings) {
+                centerRevealed = true;
+                currentReading = null;
+                phase = 'AWAITING_CENTER_DECISION';
+              } else if (canPrep) {
+                centerRevealed = false;
+                currentReading = null;
+                phase = 'AWAITING_ELEMENTAL_ACTION';
+              } else {
+                centerRevealed = false;
+                currentReading = createReadingForTurn(
+                  players,
+                  activePlayerIndex,
+                  existingCenterCard,
+                  turn,
+                  round,
+                  state.ruleset
+                );
+                phase = 'AWAITING_READING';
+              }
+            }
           } else {
             const postOutcome = evaluateCompletion(players, days, boardCenter, state.ruleset);
             if (postOutcome) {
@@ -2919,7 +3178,13 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
         state.ruleset.elementalTiming === 'before_reading';
 
       // Resume the interrupted Board draw / encounter step seamlessly!
-      if (pending.resumeContext === 'revealed_event_replacement') {
+      if (pending.resumeContext === 'post_encounter_refill') {
+        if (!refillVacatedBoardSlots('ChooseMajorExit')) {
+          phase = pendingReaderEventReward
+            ? 'AWAITING_READER_EVENT_REWARD'
+            : resolvePostEncounterPhase();
+        }
+      } else if (pending.resumeContext === 'revealed_event_replacement') {
         reconcilePostRevealedBoardMutation('ChooseMajorExit', null, boardCenter[0] ?? null);
       } else if (pending.resumeContext === 'discard_replacement') {
         let replacementId: string | null = null;
@@ -3241,6 +3506,31 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
           const canPrep = canPrepNext();
           if (!dealFreshConcealedCenterForReading('turn-refill', canPrep)) {
             populateParallelSlotFromDays('turn-refill');
+          }
+        } else if (boardCenter.length > 0) {
+          if (!populateParallelSlotFromDays('turn-refill')) {
+            const existingCenterCard = state.cards[boardCenter[0]!]!;
+            const canPrep = canPrepNext();
+            if (!state.ruleset.features.readings) {
+              centerRevealed = true;
+              currentReading = null;
+              phase = 'AWAITING_CENTER_DECISION';
+            } else if (canPrep) {
+              centerRevealed = false;
+              currentReading = null;
+              phase = 'AWAITING_ELEMENTAL_ACTION';
+            } else {
+              centerRevealed = false;
+              currentReading = createReadingForTurn(
+                players,
+                activePlayerIndex,
+                existingCenterCard,
+                turn,
+                round,
+                state.ruleset
+              );
+              phase = 'AWAITING_READING';
+            }
           }
         } else {
           const postOutcome = evaluateCompletion(players, days, boardCenter, state.ruleset);
