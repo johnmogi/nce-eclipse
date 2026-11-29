@@ -552,6 +552,8 @@ export function createGame(
     readingHistory: [],
     pendingEarthReorder: null,
     pendingMajorContention: null,
+    pendingReaderEventReward: null,
+    deferredReaderEventReward: null,
     market: null,
     majorPending: majorBoardCtx.majorPending,
     players,

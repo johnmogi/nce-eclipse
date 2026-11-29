@@ -6,10 +6,15 @@ import type {
   GamePhase,
   PendingReaderBonus,
   PlayerState,
+  ReaderBonusPolicy,
   ReadingHints,
   ReadingRecord,
   Ruleset
 } from './types.js';
+
+export function isEventCardRewardPolicy(policy: ReaderBonusPolicy): boolean {
+  return policy === 'event_card_exchange' || policy === 'event_card_threshold_only';
+}
 
 export function isCardObjectivelyHelpful(
   recipient: PlayerState,
@@ -69,6 +74,13 @@ export function createReadingForTurn(
   };
 }
 
+export interface FinalizeReadingRewardResult {
+  readonly granted: boolean;
+  readonly readerId: string;
+  readonly trigger: 'good_claimed' | 'bad_discarded' | 'good_abandoned' | null;
+  readonly reason: string;
+}
+
 export function finalizeReadingReward(params: {
   reading: ReadingRecord;
   resolution: 'claimed' | 'discarded' | 'abandoned';
@@ -83,7 +95,7 @@ export function finalizeReadingReward(params: {
   ruleset: Ruleset;
   nextSeq: () => number;
   overrideWithheldReason?: string;
-}): void {
+}): FinalizeReadingRewardResult {
   const {
     reading,
     resolution,
@@ -137,36 +149,58 @@ export function finalizeReadingReward(params: {
   readingHistory.push(completedRecord);
 
   if (grant && reader && trigger) {
-    const initialStatus =
-      ruleset.readerBonusPolicy === 'record_only' ? 'pending_spec' : 'available';
-    const bonus: PendingReaderBonus = {
-      id: `rb-t${turn}-${reader.pendingReaderBonuses.length + 1}`,
-      earnedOnTurn: turn,
-      fromPlayerId: activePlayerId,
-      sourceCardId: sourceCard.id,
-      sourceElement: sourceCard.element,
-      trigger,
-      status: initialStatus
-    };
-    players[readerIdx] = {
-      ...reader,
-      pendingReaderBonuses: [...reader.pendingReaderBonuses, bonus]
-    };
-    newEvents.push(
-      makeEvent(nextSeq(), turn, round, phase, ruleset.version, {
-        actor: reader.id,
-        type: 'ReaderRewardGranted',
-        affectedCardIds: [sourceCard.id],
-        source: 'reading-resolution',
-        reason,
-        visibility: 'public',
-        summary:
-          initialStatus === 'available'
-            ? `${reader.name} earned a Reader bonus (${sourceCard.element ?? 'neutral'} from ${sourceCard.label}, usable next turn; ${reason}).`
-            : `${reader.name} earned a pending Reader elemental bonus (${sourceCard.element ?? 'neutral'} from ${sourceCard.label}; ${reason}).`,
-        payload: { ...bonus, adviceTruthful: completedRecord.adviceTruthful }
-      })
-    );
+    if (isEventCardRewardPolicy(ruleset.readerBonusPolicy)) {
+      // Replaces (never stacks with) delayed elemental bonus: Reader is eligible for the resolved Minor Event card!
+      newEvents.push(
+        makeEvent(nextSeq(), turn, round, phase, ruleset.version, {
+          actor: reader.id,
+          type: 'ReaderRewardGranted',
+          affectedCardIds: [sourceCard.id],
+          source: 'reading-resolution',
+          reason,
+          visibility: 'public',
+          summary: `${reader.name} earned the Reader Event-card reward (${reason}; settled with the encounter's resolved Minor Event).`,
+          payload: {
+            policy: ruleset.readerBonusPolicy,
+            trigger,
+            fromPlayerId: activePlayerId,
+            sourceCardId: sourceCard.id,
+            adviceTruthful: completedRecord.adviceTruthful
+          }
+        })
+      );
+    } else {
+      const initialStatus =
+        ruleset.readerBonusPolicy === 'record_only' ? 'pending_spec' : 'available';
+      const bonus: PendingReaderBonus = {
+        id: `rb-t${turn}-${reader.pendingReaderBonuses.length + 1}`,
+        earnedOnTurn: turn,
+        fromPlayerId: activePlayerId,
+        sourceCardId: sourceCard.id,
+        sourceElement: sourceCard.element,
+        trigger,
+        status: initialStatus
+      };
+      players[readerIdx] = {
+        ...reader,
+        pendingReaderBonuses: [...reader.pendingReaderBonuses, bonus]
+      };
+      newEvents.push(
+        makeEvent(nextSeq(), turn, round, phase, ruleset.version, {
+          actor: reader.id,
+          type: 'ReaderRewardGranted',
+          affectedCardIds: [sourceCard.id],
+          source: 'reading-resolution',
+          reason,
+          visibility: 'public',
+          summary:
+            initialStatus === 'available'
+              ? `${reader.name} earned a Reader bonus (${sourceCard.element ?? 'neutral'} from ${sourceCard.label}, usable next turn; ${reason}).`
+              : `${reader.name} earned a pending Reader elemental bonus (${sourceCard.element ?? 'neutral'} from ${sourceCard.label}; ${reason}).`,
+          payload: { ...bonus, adviceTruthful: completedRecord.adviceTruthful }
+        })
+      );
+    }
   } else if (reader) {
     newEvents.push(
       makeEvent(nextSeq(), turn, round, phase, ruleset.version, {
@@ -188,4 +222,11 @@ export function finalizeReadingReward(params: {
       })
     );
   }
+
+  return {
+    granted: grant && Boolean(reader) && Boolean(trigger),
+    readerId: reading.readerId,
+    trigger,
+    reason
+  };
 }

@@ -188,4 +188,49 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
     }
     await page.screenshot({ path: path.join(SHOT_DIR, 'mvp-05-endgame-summary.png'), fullPage: true });
   });
+
+  test('Scenario F (Experimental Reader Event-Card Reward): selecting poker-proto-e-event-reward replaces delayed bonus with immediate Take/Exchange of resolved Minor Event', async ({
+    page
+  }) => {
+    await page.goto('/');
+
+    // Select the dedicated experimental preset without modifying standard Classic default
+    await page.getByLabel('Select game mode or tutorial').selectOption('poker-proto-e-event-reward');
+    const seedInput = page.locator('input[placeholder="custom seed"]');
+    await seedInput.fill('v2-e2e-11');
+    await page.getByRole('button', { name: 'New Game' }).click();
+
+    // Turn 1: Human skips Prep, pursues Center (9♦) on Barrier (6♦), sacrifices 5♥ to claim -> Finish Turn 1
+    await page.getByTestId('proceed-to-reading-btn').click();
+    await expect(page.getByTestId('accept-center-btn')).toBeVisible({ timeout: 10_000 });
+    await page.getByTestId('accept-center-btn').click();
+    await page.locator('.hand-cards-grid .card-chip', { hasText: '5♥' }).click();
+    await page.getByTestId('resolve-event-btn').click();
+    await expect(page.getByTestId('end-turn-btn')).toBeVisible({ timeout: 12_000 });
+    await page.getByTestId('end-turn-btn').click();
+
+    // Turn 2: Human advises BAD -> Bot follows & rejects -> faces replacement encounter -> Human (Reader) receives Reader Event-Card Reward panel!
+    const adviseBad = page.getByRole('button', { name: 'Advise: BAD' });
+    await expect(adviseBad).toBeVisible({ timeout: 12_000 });
+    await adviseBad.click();
+
+    const rewardPanel = page.getByTestId('reader-event-reward-panel');
+    await expect(rewardPanel).toBeVisible({ timeout: 12_000 });
+    await page.screenshot({ path: path.join(SHOT_DIR, 'mvp-06-reader-event-reward.png'), fullPage: true });
+
+    // Human holds >= 3 cards -> select 1 hand card to exchange (or take freely if <3)
+    const takeBtn = page.getByTestId('take-event-reward-btn');
+    if (await takeBtn.isVisible().catch(() => false)) {
+      await takeBtn.click();
+    } else {
+      await page.locator('.hand-cards-grid .card-chip').first().click();
+      const exchBtn = page.getByTestId('exchange-event-reward-btn');
+      await expect(exchBtn).toBeEnabled();
+      await exchBtn.click();
+    }
+
+    // Turn 3 begins cleanly with ZERO delayed elemental Reader Bonus pills!
+    await expect(page.getByText('Round 2 · Turn 3')).toBeVisible({ timeout: 12_000 });
+    await expect(page.getByTestId('player-bonus-pill-p1')).toHaveCount(0);
+  });
 });

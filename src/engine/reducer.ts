@@ -41,7 +41,8 @@ import {
   computeReadingHints,
   createReadingForTurn,
   finalizeReadingReward,
-  isCardObjectivelyHelpful
+  isCardObjectivelyHelpful,
+  isEventCardRewardPolicy
 } from './readings.js';
 import { evaluateReconciliation, eventCardToReality } from './reconciliation.js';
 import { createGame } from './setup.js';
@@ -51,6 +52,7 @@ import type {
   Command,
   CommandRecord,
   CreateGameOptions,
+  DeferredReaderEventRewardState,
   DispatchResult,
   GameEvent,
   GameOutcome,
@@ -60,6 +62,7 @@ import type {
   MarketState,
   PendingEarthReorderState,
   PendingMajorContentionState,
+  PendingReaderEventRewardState,
   PlayerState,
   ReadingRecord,
   Ruleset,
@@ -76,6 +79,7 @@ const FUTURE_FEATURE_COMMANDS: Readonly<
   DiscardCenter: { flag: 'readings', label: 'Readings (Level 1.2)' },
   ResolveEvent: { flag: 'barriersAndTrials', label: 'Event Realities (Milestone C / Level 1.3)' },
   AbandonCenter: { flag: 'barriersAndTrials', label: 'Event Realities (Milestone C / Level 1.3)' },
+  ResolveReaderEventReward: { flag: 'readings', label: 'Reader Event-Card Reward' },
   ClaimAbandonedCard: { flag: 'barriersAndTrials', label: 'Event Realities (Milestone C / Level 1.3)' },
   DeclineAbandonedCard: { flag: 'barriersAndTrials', label: 'Event Realities (Milestone C / Level 1.3)' },
   UseElementalEffect: { flag: 'elementalEffects', label: 'Elemental Hand Effects (Milestone D1)' },
@@ -160,6 +164,19 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
         message: `Only ${state.pendingMajorContention.playerId} can resolve this Major contention.`
       });
     }
+  } else if (command.type === 'ResolveReaderEventReward') {
+    if (state.phase !== 'AWAITING_READER_EVENT_REWARD' || !state.pendingReaderEventReward) {
+      return fail(state, command, {
+        code: 'INVALID_PHASE',
+        message: `ResolveReaderEventReward is only valid during AWAITING_READER_EVENT_REWARD (current: ${state.phase}).`
+      });
+    }
+    if (command.playerId !== state.pendingReaderEventReward.readerId) {
+      return fail(state, command, {
+        code: 'NOT_READER_PLAYER',
+        message: `Only Reader ${state.pendingReaderEventReward.readerId} can claim or decline this Event reward.`
+      });
+    }
   } else if (command.playerId !== state.activePlayerId) {
     return fail(state, command, {
       code: 'NOT_ACTIVE_PLAYER',
@@ -201,6 +218,10 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
   let pendingMajorContention: PendingMajorContentionState | null = state.pendingMajorContention
     ? { ...state.pendingMajorContention }
     : null;
+  let pendingReaderEventReward: PendingReaderEventRewardState | null =
+    state.pendingReaderEventReward ? { ...state.pendingReaderEventReward } : null;
+  let deferredReaderEventReward: DeferredReaderEventRewardState | null =
+    state.deferredReaderEventReward ? { ...state.deferredReaderEventReward } : null;
   let market: MarketState | null = state.market
     ? {
         ...state.market,
@@ -456,6 +477,90 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
     );
   };
 
+  /**
+   * Event-Card Reader Reward settlement (experimental ruleset policy):
+   * Redirects the resolved Minor Event card (which would otherwise move to the Veil) to the Reader
+   * when eligible: free Take when Reader holds < freeThreshold (0–2), or optional 1-for-1 Exchange
+   * when holding >= freeThreshold (3–5) under `event_card_exchange`. Major Courts in Event are excluded.
+   */
+  const offerEventCardRewardOrDiscard = (
+    rewardInfo: {
+      readonly readerId: string;
+      readonly trigger: 'good_claimed' | 'bad_discarded' | 'good_abandoned';
+      readonly reason: string;
+    } | null,
+    fallbackVeilReason: string,
+    fallbackVeilSummary = 'Resolved Left Event'
+  ): boolean => {
+    deferredReaderEventReward = null;
+    if (
+      !rewardInfo ||
+      !isEventCardRewardPolicy(state.ruleset.readerBonusPolicy) ||
+      boardEvent.length === 0
+    ) {
+      moveResolvedEventToVeil(fallbackVeilReason, fallbackVeilSummary);
+      return false;
+    }
+
+    const evId = boardEvent[0]!;
+    const evCard = state.cards[evId]!;
+    // Major Courts anchored in Event are strictly excluded from ordinary Minor Event rewards!
+    if (isMajorCard(evCard)) {
+      return false;
+    }
+
+    const reader = players.find((p) => p.id === rewardInfo.readerId);
+    if (!reader) {
+      moveResolvedEventToVeil(fallbackVeilReason, fallbackVeilSummary);
+      return false;
+    }
+
+    const freeThreshold = state.ruleset.readerEventFreeThreshold ?? 3;
+    if (reader.hand.length < freeThreshold) {
+      eventRevealed = true;
+      pendingReaderEventReward = {
+        readerId: reader.id,
+        eventCardId: evId,
+        trigger: rewardInfo.trigger,
+        reason: rewardInfo.reason,
+        mode: 'take',
+        freeThreshold
+      };
+      phase = 'AWAITING_READER_EVENT_REWARD';
+      return true;
+    }
+
+    if (state.ruleset.readerBonusPolicy === 'event_card_threshold_only') {
+      newEvents.push(
+        makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
+          actor: reader.id,
+          type: 'ReaderEventRewardDeclined',
+          affectedCardIds: [evId],
+          source: 'event-reward-threshold',
+          reason: 'reader_hand_at_or_above_threshold',
+          visibility: 'public',
+          summary: `${reader.name} already holds ${reader.hand.length} cards (threshold ${freeThreshold}); ${evCard.label} moves to the Veil.`,
+          payload: { readerHandCount: reader.hand.length, freeThreshold }
+        })
+      );
+      moveResolvedEventToVeil(fallbackVeilReason, fallbackVeilSummary);
+      return false;
+    }
+
+    // Preferred refinement (`event_card_exchange`): Reader with >= threshold cards may exchange 1 hand card for Event!
+    eventRevealed = true;
+    pendingReaderEventReward = {
+      readerId: reader.id,
+      eventCardId: evId,
+      trigger: rewardInfo.trigger,
+      reason: rewardInfo.reason,
+      mode: 'exchange',
+      freeThreshold
+    };
+    phase = 'AWAITING_READER_EVENT_REWARD';
+    return true;
+  };
+
   const dealFreshConcealedCenterForReading = (
     sourceName: string,
     deferReadingForPreElemental = false
@@ -652,13 +757,14 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
     // Case 1: Revealed Center was removed -> end encounter cleanly (no free abandoned handout)
     if (boardCenter.length === 0) {
       settleReadingAsAltered('center_removed_by_elemental');
-      if (boardEvent.length > 0 && !isMajorCard(state.cards[boardEvent[0]!])) {
-        moveResolvedEventToVeil(
-          'event-cleared-after-center-removed',
-          'Revealed Left Event cleared after Center was removed'
-        );
+      const pausedForReward = offerEventCardRewardOrDiscard(
+        deferredReaderEventReward,
+        'event-cleared-after-center-removed',
+        'Revealed Left Event cleared after Center was removed'
+      );
+      if (!pausedForReward) {
+        phase = resolvePostEncounterPhase();
       }
-      phase = resolvePostEncounterPhase();
       return;
     }
 
@@ -1118,7 +1224,7 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
         })
       );
 
-      finalizeReadingReward({
+      const discardRewardRes = finalizeReadingReward({
         reading: updatedReading,
         resolution: 'discarded',
         sourceCard: discardedCard,
@@ -1132,6 +1238,20 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
         ruleset: state.ruleset,
         nextSeq
       });
+      if (
+        isEventCardRewardPolicy(state.ruleset.readerBonusPolicy) &&
+        discardRewardRes.granted &&
+        discardRewardRes.trigger &&
+        updatedReading.advice
+      ) {
+        deferredReaderEventReward = {
+          readerId: discardRewardRes.readerId,
+          recipientId: activePlayer.id,
+          advice: updatedReading.advice,
+          trigger: discardRewardRes.trigger,
+          reason: discardRewardRes.reason
+        };
+      }
       currentReading = null;
 
       // Stage R1 (RD-04 AGREED): Rejecting the read Center card draws & flips a fresh replacement card
@@ -1363,8 +1483,14 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
 
       claimCenterAndEvolve('ResolveEvent');
 
+      let eligibleEventReward: {
+        readonly readerId: string;
+        readonly trigger: 'good_claimed' | 'bad_discarded' | 'good_abandoned';
+        readonly reason: string;
+      } | null = deferredReaderEventReward;
+
       if (currentReading) {
-        finalizeReadingReward({
+        const resReward = finalizeReadingReward({
           reading: currentReading,
           resolution: 'claimed',
           sourceCard: centerCard,
@@ -1378,11 +1504,19 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
           ruleset: state.ruleset,
           nextSeq
         });
+        if (resReward.granted && resReward.trigger) {
+          eligibleEventReward = {
+            readerId: resReward.readerId,
+            trigger: resReward.trigger,
+            reason: resReward.reason
+          };
+        }
         currentReading = null;
       }
 
-      moveResolvedEventToVeil(`event-${breakdown.reality}-resolved`);
-      phase = resolvePostEncounterPhase();
+      if (!offerEventCardRewardOrDiscard(eligibleEventReward, `event-${breakdown.reality}-resolved`)) {
+        phase = resolvePostEncounterPhase();
+      }
       break;
     }
 
@@ -1430,8 +1564,14 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
         })
       );
 
+      let eligibleAbandonReward: {
+        readonly readerId: string;
+        readonly trigger: 'good_claimed' | 'bad_discarded' | 'good_abandoned';
+        readonly reason: string;
+      } | null = deferredReaderEventReward;
+
       if (currentReading) {
-        finalizeReadingReward({
+        const abReward = finalizeReadingReward({
           reading: currentReading,
           resolution: 'abandoned',
           sourceCard: centerCard,
@@ -1445,10 +1585,200 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
           ruleset: state.ruleset,
           nextSeq
         });
+        if (abReward.granted && abReward.trigger) {
+          eligibleAbandonReward = {
+            readerId: abReward.readerId,
+            trigger: abReward.trigger,
+            reason: abReward.reason
+          };
+        }
         currentReading = null;
       }
 
-      moveResolvedEventToVeil(`event-${reality}-abandoned`);
+      if (!offerEventCardRewardOrDiscard(eligibleAbandonReward, `event-${reality}-abandoned`)) {
+        phase = resolvePostEncounterPhase();
+      }
+      break;
+    }
+
+    case 'ResolveReaderEventReward': {
+      if (state.phase !== 'AWAITING_READER_EVENT_REWARD' || !pendingReaderEventReward) {
+        return fail(state, command, {
+          code: 'INVALID_PHASE',
+          message: 'There is no pending Reader Event-card reward to resolve.'
+        });
+      }
+      const reward = pendingReaderEventReward;
+      const evId = boardEvent[0];
+      if (!evId || evId !== reward.eventCardId) {
+        return fail(state, command, {
+          code: 'INVALID_CARD',
+          message: 'Resolved Event card is no longer present on the Board.'
+        });
+      }
+      const evCard = state.cards[evId]!;
+      const readerIdx = players.findIndex((p) => p.id === reward.readerId);
+      const reader = readerIdx >= 0 ? players[readerIdx]! : null;
+      if (!reader) {
+        return fail(state, command, {
+          code: 'INVALID_PLAYER',
+          message: `Reader "${reward.readerId}" not found.`
+        });
+      }
+
+      if (command.action === 'decline') {
+        boardEvent.shift();
+        eventRevealed = false;
+        veil.push(evId);
+        pendingReaderEventReward = null;
+        newEvents.push(
+          makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
+            actor: reader.id,
+            type: 'ReaderEventRewardDeclined',
+            affectedCardIds: [evId],
+            source: 'ResolveReaderEventReward',
+            reason: 'reader-declined-event-reward',
+            visibility: 'public',
+            summary: `${reader.name} declined Event reward ${evCard.label} → moved to the Veil.`,
+            payload: { eventCardId: evId, mode: reward.mode }
+          })
+        );
+        newEvents.push(
+          makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
+            actor: 'system',
+            type: 'CardMoved',
+            affectedCardIds: [evId],
+            source: 'ResolveReaderEventReward',
+            reason: 'event-reward-declined-to-veil',
+            visibility: 'public',
+            summary: `Resolved Left Event (${evCard.label}) moved to the Veil.`,
+            payload: { from: 'event', to: 'veil' }
+          })
+        );
+      } else if (command.action === 'take') {
+        if (reward.mode !== 'take') {
+          return fail(state, command, {
+            code: 'INVALID_TARGET_SELECTION',
+            message: `${reader.name} holds ${reader.hand.length} cards (threshold ${reward.freeThreshold}); must exchange 1 hand card or decline.`
+          });
+        }
+        boardEvent.shift();
+        eventRevealed = false;
+        pendingReaderEventReward = null;
+        const updatedReader: PlayerState = {
+          ...reader,
+          hand: [...reader.hand, evId]
+        };
+        players[readerIdx] = updatedReader;
+        newEvents.push(
+          makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
+            actor: reader.id,
+            type: 'ReaderEventRewardClaimed',
+            affectedCardIds: [evId],
+            source: 'ResolveReaderEventReward',
+            reason: 'reader-took-event-card',
+            visibility: 'public',
+            summary: `${reader.name} (Reader) claimed Left Event ${evCard.label} into hand (hand < ${reward.freeThreshold}).`,
+            payload: { eventCardId: evId, action: 'take' }
+          })
+        );
+        newEvents.push(
+          makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
+            actor: reader.id,
+            type: 'CardMoved',
+            affectedCardIds: [evId],
+            source: 'ResolveReaderEventReward',
+            reason: 'reader-event-reward-take',
+            visibility: 'public',
+            summary: `${evCard.label} moved from Left Event to ${reader.name}'s hand.`,
+            payload: { from: 'event', to: 'hand', playerId: reader.id }
+          })
+        );
+        const evo = applyEvolutionWithEvents(updatedReader, state.cards, state.ruleset, {
+          turn,
+          round,
+          phase,
+          source: 'ResolveReaderEventReward',
+          nextSeq
+        });
+        players[readerIdx] = evo.player;
+        newEvents.push(...evo.events);
+      } else if (command.action === 'exchange') {
+        if (reward.mode !== 'exchange') {
+          return fail(state, command, {
+            code: 'INVALID_TARGET_SELECTION',
+            message: `${reader.name} holds fewer than ${reward.freeThreshold} cards and may take the Event card freely without exchanging.`
+          });
+        }
+        if (!command.exchangeCardId || !reader.hand.includes(command.exchangeCardId)) {
+          return fail(state, command, {
+            code: 'CARD_NOT_IN_HAND',
+            message: 'Select a valid card from your hand to exchange for the Event card.'
+          });
+        }
+        const givenId = command.exchangeCardId;
+        const givenCard = state.cards[givenId]!;
+        boardEvent.shift();
+        eventRevealed = false;
+        pendingReaderEventReward = null;
+        veil.push(givenId);
+        const updatedReader: PlayerState = {
+          ...reader,
+          hand: [...reader.hand.filter((id) => id !== givenId), evId]
+        };
+        players[readerIdx] = updatedReader;
+        newEvents.push(
+          makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
+            actor: reader.id,
+            type: 'ReaderEventRewardClaimed',
+            affectedCardIds: [evId, givenId],
+            source: 'ResolveReaderEventReward',
+            reason: 'reader-exchanged-hand-for-event',
+            visibility: 'public',
+            summary: `${reader.name} (Reader) exchanged ${givenCard.label} → Veil to claim Left Event ${evCard.label}!`,
+            payload: { eventCardId: evId, exchangeCardId: givenId, action: 'exchange' }
+          })
+        );
+        newEvents.push(
+          makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
+            actor: reader.id,
+            type: 'CardMoved',
+            affectedCardIds: [givenId],
+            source: 'ResolveReaderEventReward',
+            reason: 'reader-event-exchange-to-veil',
+            visibility: 'public',
+            summary: `${reader.name} sent ${givenCard.label} to the Veil in exchange for ${evCard.label}.`,
+            payload: { from: 'hand', to: 'veil', playerId: reader.id }
+          })
+        );
+        newEvents.push(
+          makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
+            actor: reader.id,
+            type: 'CardMoved',
+            affectedCardIds: [evId],
+            source: 'ResolveReaderEventReward',
+            reason: 'reader-event-reward-exchange',
+            visibility: 'public',
+            summary: `${evCard.label} moved from Left Event to ${reader.name}'s hand.`,
+            payload: { from: 'event', to: 'hand', playerId: reader.id }
+          })
+        );
+        const evo = applyEvolutionWithEvents(updatedReader, state.cards, state.ruleset, {
+          turn,
+          round,
+          phase,
+          source: 'ResolveReaderEventReward',
+          nextSeq
+        });
+        players[readerIdx] = evo.player;
+        newEvents.push(...evo.events);
+      } else {
+        return fail(state, command, {
+          code: 'INVALID_TARGET_SELECTION',
+          message: `Unsupported Reader Event reward action "${String(command.action)}".`
+        });
+      }
+
       phase = resolvePostEncounterPhase();
       break;
     }
@@ -2237,6 +2567,8 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
         );
       }
       discardedCenterThisTurn = false;
+      deferredReaderEventReward = null;
+      pendingReaderEventReward = null;
 
       newEvents.push(
         makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
@@ -2906,6 +3238,8 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
     readingHistory,
     pendingEarthReorder,
     pendingMajorContention,
+    pendingReaderEventReward,
+    deferredReaderEventReward,
     market,
     majorPending,
     players,

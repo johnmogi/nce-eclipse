@@ -158,7 +158,13 @@ export function RulesView({
               }
             >
               <option value="free_tier1_elemental_next_turn">
-                Free Tier-1 Elemental Next Turn (D1 Default)
+                Free Tier-1 Elemental Next Turn (Classic Default)
+              </option>
+              <option value="event_card_exchange">
+                Resolved Minor Event Card — Take (&lt;3) / Exchange 1 (≥3) (Experiment)
+              </option>
+              <option value="event_card_threshold_only">
+                Resolved Minor Event Card — Take (&lt;3) / Veil (≥3) (Experiment)
               </option>
               <option value="record_only">Record Only (Milestone C Baseline)</option>
             </select>

@@ -331,6 +331,15 @@ export function chooseNextCommand(state: GameState, policy: AgentPolicyId): Comm
     );
   }
 
+  if (state.phase === 'AWAITING_READER_EVENT_REWARD' && state.pendingReaderEventReward) {
+    const readerId = state.pendingReaderEventReward.readerId;
+    return chooseFairBotCommand(
+      projectView(state, { role: 'player', playerId: readerId }),
+      readerId,
+      policy
+    );
+  }
+
   if (state.phase === 'AWAITING_MARKET' && state.market) {
     const actorId = state.market.activeOffer
       ? state.market.activeOffer.targetPlayerId

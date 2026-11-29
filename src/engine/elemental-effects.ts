@@ -95,7 +95,7 @@ export function getAvailableReaderBonusesForTurn(
   currentTurn: number,
   ruleset: Ruleset
 ): readonly PendingReaderBonus[] {
-  if (ruleset.readerBonusPolicy === 'record_only') return [];
+  if (ruleset.readerBonusPolicy !== 'free_tier1_elemental_next_turn') return [];
   return player.pendingReaderBonuses.filter(
     (b) => b.status === 'available' && b.earnedOnTurn < currentTurn
   );

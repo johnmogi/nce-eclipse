@@ -12,6 +12,7 @@ export function formatBatchAsText(summary: BatchSimulationSummary): string {
     `Readings Given:      ${summary.totalReadings} (followed: ${summary.adviceFollowPct}%, bluffs: ${summary.deceptionPct}%, avg bonuses: ${summary.avgReaderBonuses})`,
     `Reader Opportunity:  ${Object.entries(summary.avgReadingsPerPlayer).map(([pid, avg]) => `${pid}: ${avg}/game`).join(' | ')} (parity ratio: ${summary.readerParityRatio})`,
     `Reader Bonuses:      Consumed ${summary.totalReaderBonusesConsumed} | Expired ${summary.totalReaderBonusesExpired} | Withheld on Abandon ${summary.totalWithheldOnAbandon}`,
+    `Reader Event Reward: Taken (<3) ${summary.totalReaderEventTaken} | Exchanged (≥3) ${summary.totalReaderEventExchanged} | Declined ${summary.totalReaderEventDeclined} | Avg Hand Size ${summary.avgPlayerHandSize}`,
     `Event Realities:     Treasures ${summary.totalTreasures} | Barriers Passed ${summary.totalBarriersPassed} | Trials Passed ${summary.totalTrialsPassed}`,
     `Abandonment Loop:    Abandoned ${summary.totalAbandoned} | Claimed ${summary.totalAbandonedClaimedFree} (${summary.abandonedClaimRatePct}%) | Declined ${summary.totalAbandonedDeclined} | Consecutive-Abandon Games ${summary.gamesWithConsecutiveAbandon} (win rate ${summary.winRateAfterConsecutiveAbandonPct}%)`,
     `Elemental Effects:   Air ${summary.totalAirEffects} | Fire ${summary.totalFireEffects} | Water ${summary.totalWaterEffects} | Earth ${summary.totalEarthEffects} (Revealed-Board: ${summary.totalRevealedBoardElementalActions})`,

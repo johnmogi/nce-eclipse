@@ -20,7 +20,11 @@ export type Zone =
 export type ElementalTargetZone = 'days' | 'board' | 'board_and_days' | 'veil';
 export type BoardTargetSlot = 'event' | 'center' | 'parallel';
 export type WaterResurfaceDestination = 'shuffled' | 'top' | 'bottom';
-export type ReaderBonusPolicy = 'record_only' | 'free_tier1_elemental_next_turn';
+export type ReaderBonusPolicy =
+  | 'record_only'
+  | 'free_tier1_elemental_next_turn'
+  | 'event_card_exchange'
+  | 'event_card_threshold_only';
 export type ElementalTimingPolicy = 'after_encounter' | 'before_reading';
 export type ElementalActionsPerTurnPolicy = 1 | 2 | 3 | 'unlimited';
 export type AbandonedClaimPolicy = 'free_treasure_legacy' | 'free_no_prep';
@@ -38,6 +42,7 @@ export type GamePhase =
   | 'AWAITING_READING'
   | 'AWAITING_READING_DECISION'
   | 'AWAITING_EVENT_RESOLUTION'
+  | 'AWAITING_READER_EVENT_REWARD'
   | 'AWAITING_CENTER_DECISION'
   | 'AWAITING_HAND_DISCARD'
   | 'AWAITING_ELEMENTAL_ACTION'
@@ -106,7 +111,8 @@ export interface Ruleset {
   readonly evolutionTieBreak: EvolutionTieBreakPolicy;
   readonly readingTierHintsEnabled: boolean; // Canonical v0.2 default: false
   readonly readerBonusOnAbandon: boolean; // Creator ruling: false (GOOD requires claim; BAD+DISCARD grants)
-  readonly readerBonusPolicy: ReaderBonusPolicy; // Provisional in D1: record_only (MC) | free_tier1_elemental_next_turn (D1)
+  readonly readerBonusPolicy: ReaderBonusPolicy; // Provisional: record_only | free_tier1_elemental_next_turn | event_card_exchange | event_card_threshold_only
+  readonly readerEventFreeThreshold?: number; // Default 3: Reader takes Minor Event free if hand < threshold; exchanges 1 hand card if >= threshold (under event_card_exchange)
   readonly readerBonusConsumesTurnAction: boolean; // true in D1 baseline | false in R1+ (free extra bonus action)
   readonly readerBonusAnytimeOnTurn?: boolean; // R1: true lets player spend earned Reader Bonus across active phases of their turn
   readonly preventSetupEvolution?: boolean; // R1 RD-01: true guarantees 3 playable starting hand cards at Turn 1
@@ -267,6 +273,34 @@ export interface ProjectedMajorContentionView {
   readonly reason: string;
 }
 
+export interface DeferredReaderEventRewardState {
+  readonly readerId: string;
+  readonly recipientId: string;
+  readonly advice: ReadingAdvice;
+  readonly trigger: 'good_claimed' | 'bad_discarded' | 'good_abandoned';
+  readonly reason: string;
+}
+
+export interface PendingReaderEventRewardState {
+  readonly readerId: string;
+  readonly eventCardId: string;
+  readonly trigger: 'good_claimed' | 'bad_discarded' | 'good_abandoned';
+  readonly reason: string;
+  readonly mode: 'take' | 'exchange';
+  readonly freeThreshold: number;
+}
+
+export interface ProjectedReaderEventRewardView {
+  readonly readerId: string;
+  readonly readerName: string;
+  readonly eventCard: Card;
+  readonly trigger: 'good_claimed' | 'bad_discarded' | 'good_abandoned';
+  readonly reason: string;
+  readonly mode: 'take' | 'exchange';
+  readonly freeThreshold: number;
+  readonly readerHandCount: number;
+}
+
 export interface MarketOffer {
   readonly id: string;
   readonly proposerId: string;
@@ -369,6 +403,8 @@ export type GameEventType =
   | 'AbandonedCardDeclined'
   | 'ReaderRewardGranted'
   | 'ReaderRewardWithheld'
+  | 'ReaderEventRewardClaimed'
+  | 'ReaderEventRewardDeclined'
   | 'ReaderBonusConsumed'
   | 'ReaderBonusExpired'
   | 'ElementalEffectActivated'
@@ -464,6 +500,12 @@ export type Command =
   | { readonly type: 'DiscardCenter'; readonly playerId: string }
   | { readonly type: 'ResolveEvent'; readonly playerId: string; readonly sacrificeCardIds: readonly string[] }
   | { readonly type: 'AbandonCenter'; readonly playerId: string }
+  | {
+      readonly type: 'ResolveReaderEventReward';
+      readonly playerId: string;
+      readonly action: 'take' | 'exchange' | 'decline';
+      readonly exchangeCardId?: string;
+    }
   // Level 1.1 open-center sandbox commands
   | { readonly type: 'ClaimCenterCard'; readonly playerId: string }
   | { readonly type: 'DiscardCenterCard'; readonly playerId: string }
@@ -587,6 +629,8 @@ export interface GameState {
   readonly readingHistory: readonly ReadingRecord[];
   readonly pendingEarthReorder?: PendingEarthReorderState | null;
   readonly pendingMajorContention?: PendingMajorContentionState | null;
+  readonly pendingReaderEventReward?: PendingReaderEventRewardState | null;
+  readonly deferredReaderEventReward?: DeferredReaderEventRewardState | null;
   readonly market?: MarketState | null;
   readonly majorPending: readonly MajorPendingEntry[];
   readonly players: readonly PlayerState[];
@@ -735,6 +779,7 @@ export interface ProjectedGameView {
   readonly readingHistory: readonly ReadingRecord[];
   readonly pendingEarthReorder: ProjectedEarthReorderView | null;
   readonly pendingMajorContention: ProjectedMajorContentionView | null;
+  readonly pendingReaderEventReward: ProjectedReaderEventRewardView | null;
   readonly market: ProjectedMarketView | null;
   readonly dormantMajorCardIds: readonly string[];
   readonly board: {

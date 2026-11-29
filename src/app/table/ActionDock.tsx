@@ -1,5 +1,6 @@
 import {
   ELEMENT_META,
+  isEventCardRewardPolicy,
   type Command,
   type Element,
   type ProjectedGameView,
@@ -33,6 +34,7 @@ export function ActionDock({
   isBotActing,
   liveReconciliation,
   selectedSacrificeIds,
+  selectedExchangeCardId,
   revealedHandMode,
   canUseRevealedBoardHandElemental,
   isRevealedElementalActive,
@@ -62,6 +64,7 @@ export function ActionDock({
   isBotActing: boolean;
   liveReconciliation: ReconciliationBreakdown | null;
   selectedSacrificeIds: readonly string[];
+  selectedExchangeCardId: string | null;
   revealedHandMode: 'sacrifice' | 'elemental';
   canUseRevealedBoardHandElemental: boolean;
   isRevealedElementalActive: boolean;
@@ -278,6 +281,99 @@ export function ActionDock({
           canAct={!isBotActing}
           onSendCommand={onSendCommand}
         />
+      ) : view.phase === 'AWAITING_READER_EVENT_REWARD' && view.pendingReaderEventReward ? (
+        (() => {
+          const rew = view.pendingReaderEventReward;
+          const canActAsRewardReader =
+            !isBotActing &&
+            (view.viewer.role === 'admin' ||
+              (view.viewer.role === 'player' && view.viewer.playerId === rew.readerId));
+          const selectedGiveCard =
+            selectedExchangeCardId && focusedPlayer.hand
+              ? focusedPlayer.hand.find((c) => c.id === selectedExchangeCardId) ?? null
+              : null;
+          return (
+            <div className="action-row" data-testid="reader-event-reward-panel">
+              <div>
+                <h2 className="decision-title">
+                  Reader Reward — {rew.eventCard.shortLabel} ({rew.eventCard.label},{' '}
+                  {rew.eventCard.vp} VP)
+                </h2>
+                <div className="brand-sub">
+                  {rew.mode === 'take'
+                    ? `${rew.readerName} holds ${rew.readerHandCount} card${rew.readerHandCount === 1 ? '' : 's'} (< ${rew.freeThreshold}): may take ${rew.eventCard.label} directly into hand instead of the Veil (triggers mandatory evolution if eligible).`
+                    : `${rew.readerName} holds ${rew.readerHandCount} cards (≥ ${rew.freeThreshold}): click 1 card in hand below to exchange → Veil for ${rew.eventCard.label}, or decline to send it to the Veil.`}
+                </div>
+              </div>
+              <div className="toolbar-group">
+                {canActAsRewardReader ? (
+                  <>
+                    {rew.mode === 'take' ? (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        data-testid="take-event-reward-btn"
+                        onClick={() =>
+                          onSendCommand({
+                            type: 'ResolveReaderEventReward',
+                            playerId: rew.readerId,
+                            action: 'take'
+                          })
+                        }
+                      >
+                        Take {rew.eventCard.shortLabel} into Hand
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        data-testid="exchange-event-reward-btn"
+                        disabled={!selectedGiveCard}
+                        onClick={() => {
+                          if (!selectedGiveCard) return;
+                          onSendCommand({
+                            type: 'ResolveReaderEventReward',
+                            playerId: rew.readerId,
+                            action: 'exchange',
+                            exchangeCardId: selectedGiveCard.id
+                          });
+                        }}
+                      >
+                        {selectedGiveCard
+                          ? `Exchange ${selectedGiveCard.shortLabel} → ${rew.eventCard.shortLabel}`
+                          : 'Select 1 Hand Card Below to Exchange'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn"
+                      data-testid="decline-event-reward-btn"
+                      onClick={() =>
+                        onSendCommand({
+                          type: 'ResolveReaderEventReward',
+                          playerId: rew.readerId,
+                          action: 'decline'
+                        })
+                      }
+                    >
+                      Decline ({rew.eventCard.shortLabel} → Veil)
+                    </button>
+                  </>
+                ) : controlMode === 'hotseat' ? (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => onSwitchViewer({ role: 'player', playerId: rew.readerId })}
+                  >
+                    Switch to {rew.readerName} (Hotseat)
+                  </button>
+                ) : (
+                  <span className="badge">🤖 {rew.readerName} is evaluating Event reward…</span>
+                )}
+              </div>
+            </div>
+          );
+        })()
       ) : isBotActing && isHumanVsBot ? (
         <div className="action-row">
           <div>
@@ -340,7 +436,9 @@ export function ActionDock({
             </h2>
             <div className="brand-sub">
               {canActAsReader
-                ? 'Center is privately visible to you on the Shared Board above. Tell the truth or bluff — if followed, you earn a free Tier-1 Reader Bonus next turn.'
+                ? isEventCardRewardPolicy(view.ruleset.readerBonusPolicy)
+                  ? `Center is privately visible to you on the Shared Board above. Tell the truth or bluff — if followed, you may claim (hand < ${view.ruleset.readerEventFreeThreshold ?? 3}) or exchange 1 card for the encounter’s resolved Minor Event.`
+                  : 'Center is privately visible to you on the Shared Board above. Tell the truth or bluff — if followed, you earn a free Tier-1 Reader Bonus next turn.'
                 : 'Center stays concealed until the Reader delivers GOOD or BAD advice.'}
             </div>
           </div>

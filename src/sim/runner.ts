@@ -25,6 +25,10 @@ export interface SingleRunReport {
   readonly readerBonusesConsumed: number;
   readonly readerBonusesExpired: number;
   readonly readerBonusesWithheldOnAbandon: number;
+  readonly readerEventTaken: number;
+  readonly readerEventExchanged: number;
+  readonly readerEventDeclined: number;
+  readonly avgPlayerHandSize: number;
   readonly treasuresClaimed: number;
   readonly barriersReconciled: number;
   readonly trialsPassed: number;
@@ -96,6 +100,10 @@ export interface BatchSimulationSummary {
   readonly avgReaderBonuses: number;
   readonly totalReaderBonusesConsumed: number;
   readonly totalReaderBonusesExpired: number;
+  readonly totalReaderEventTaken: number;
+  readonly totalReaderEventExchanged: number;
+  readonly totalReaderEventDeclined: number;
+  readonly avgPlayerHandSize: number;
   readonly totalTreasures: number;
   readonly totalBarriersPassed: number;
   readonly totalTrialsPassed: number;
@@ -133,7 +141,16 @@ export function runSingleSimulation(
   let state: GameState = createGame(ruleset, seed);
   let steps = 0;
 
+  let handSampleSum = 0;
+  let handSampleCount = 0;
+
   while (state.status === 'playing' && steps < maxSteps) {
+    if (state.phase === 'READY_TO_END_TURN') {
+      for (const p of state.players) {
+        handSampleSum += p.hand.length;
+        handSampleCount += 1;
+      }
+    }
     const cmd = chooseNextCommand(state, policy);
     if (!cmd) break;
     const res = dispatch(state, cmd);
@@ -157,12 +174,20 @@ export function runSingleSimulation(
 
   const totalEvolutions = state.players.reduce((sum, p) => sum + p.evolutionsCompleted, 0);
   const maxChainLength = Math.max(0, ...state.players.map((p) => p.maxChainLength));
-  const readerBonusesGranted = state.players.reduce(
-    (sum, p) => sum + p.pendingReaderBonuses.length,
-    0
-  );
+  const readerBonusesGranted = state.events.filter((e) => e.type === 'ReaderRewardGranted').length;
   const readerBonusesConsumed = state.events.filter((e) => e.type === 'ReaderBonusConsumed').length;
   const readerBonusesExpired = state.events.filter((e) => e.type === 'ReaderBonusExpired').length;
+  const readerEventTaken = state.events.filter(
+    (e) => e.type === 'ReaderEventRewardClaimed' && e.payload?.action === 'take'
+  ).length;
+  const readerEventExchanged = state.events.filter(
+    (e) => e.type === 'ReaderEventRewardClaimed' && e.payload?.action === 'exchange'
+  ).length;
+  const readerEventDeclined = state.events.filter(
+    (e) => e.type === 'ReaderEventRewardDeclined'
+  ).length;
+  const avgPlayerHandSize =
+    handSampleCount > 0 ? Number((handSampleSum / handSampleCount).toFixed(2)) : 0;
   const readingsGiven = state.readingHistory.length;
   const readingsOfferedByPlayer: Record<string, number> = {};
   for (const p of state.players) readingsOfferedByPlayer[p.id] = 0;
@@ -265,6 +290,10 @@ export function runSingleSimulation(
     readerBonusesConsumed,
     readerBonusesExpired,
     readerBonusesWithheldOnAbandon,
+    readerEventTaken,
+    readerEventExchanged,
+    readerEventDeclined,
+    avgPlayerHandSize,
     treasuresClaimed,
     barriersReconciled,
     trialsPassed,
@@ -332,6 +361,10 @@ export function runSimulationBatch(params: {
   let totalReaderBonuses = 0;
   let totalReaderBonusesConsumed = 0;
   let totalReaderBonusesExpired = 0;
+  let totalReaderEventTaken = 0;
+  let totalReaderEventExchanged = 0;
+  let totalReaderEventDeclined = 0;
+  let sumAvgPlayerHandSize = 0;
   let totalTreasures = 0;
   let totalBarriersPassed = 0;
   let totalTrialsPassed = 0;
@@ -396,6 +429,10 @@ export function runSimulationBatch(params: {
     totalReaderBonuses += report.readerBonusesGranted;
     totalReaderBonusesConsumed += report.readerBonusesConsumed;
     totalReaderBonusesExpired += report.readerBonusesExpired;
+    totalReaderEventTaken += report.readerEventTaken;
+    totalReaderEventExchanged += report.readerEventExchanged;
+    totalReaderEventDeclined += report.readerEventDeclined;
+    sumAvgPlayerHandSize += report.avgPlayerHandSize;
     totalTreasures += report.treasuresClaimed;
     totalBarriersPassed += report.barriersReconciled;
     totalTrialsPassed += report.trialsPassed;
@@ -499,6 +536,10 @@ export function runSimulationBatch(params: {
     avgReaderBonuses: Number((totalReaderBonuses / safeRuns).toFixed(2)),
     totalReaderBonusesConsumed,
     totalReaderBonusesExpired,
+    totalReaderEventTaken,
+    totalReaderEventExchanged,
+    totalReaderEventDeclined,
+    avgPlayerHandSize: Number((sumAvgPlayerHandSize / safeRuns).toFixed(2)),
     totalTreasures,
     totalBarriersPassed,
     totalTrialsPassed,

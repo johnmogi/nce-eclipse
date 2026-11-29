@@ -22,6 +22,7 @@ import type {
   ProjectedMarketView,
   ProjectedOrderedZoneItem,
   ProjectedPlayerView,
+  ProjectedReaderEventRewardView,
   ProjectedReadingView,
   Viewer,
   ZoneAccessState,
@@ -62,6 +63,13 @@ export function getLegalActionsForState(state: GameState, viewer: Viewer): Comma
   if (state.phase === 'AWAITING_MAJOR_CONTENTION' && state.pendingMajorContention) {
     if (viewer.role === 'admin' || viewer.playerId === state.pendingMajorContention.playerId) {
       return ['ChooseMajorExit'];
+    }
+    return [];
+  }
+
+  if (state.phase === 'AWAITING_READER_EVENT_REWARD' && state.pendingReaderEventReward) {
+    if (viewer.role === 'admin' || viewer.playerId === state.pendingReaderEventReward.readerId) {
+      return ['ResolveReaderEventReward'];
     }
     return [];
   }
@@ -553,6 +561,24 @@ function buildOrderedZoneItems(params: {
       }
     : null;
 
+  const pendingReaderEventReward: ProjectedReaderEventRewardView | null =
+    state.pendingReaderEventReward
+      ? (() => {
+          const rew = state.pendingReaderEventReward!;
+          const reader = state.players.find((p) => p.id === rew.readerId);
+          return {
+            readerId: rew.readerId,
+            readerName: reader?.name ?? rew.readerId,
+            eventCard: state.cards[rew.eventCardId]!,
+            trigger: rew.trigger,
+            reason: rew.reason,
+            mode: rew.mode,
+            freeThreshold: rew.freeThreshold,
+            readerHandCount: reader?.hand.length ?? 0
+          };
+        })()
+      : null;
+
   const market: ProjectedMarketView | null = state.market
     ? {
         openedAfterRound: state.market.openedAfterRound,
@@ -611,6 +637,7 @@ function buildOrderedZoneItems(params: {
     readingHistory: [...state.readingHistory],
     pendingEarthReorder,
     pendingMajorContention,
+    pendingReaderEventReward,
     market,
     dormantMajorCardIds: state.majorPending.map((m) => m.cardId),
     board: {

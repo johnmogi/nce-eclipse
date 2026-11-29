@@ -58,6 +58,7 @@ function getTurnProgressIndex(phase: GamePhase, preReading: boolean): number {
       case 'AWAITING_READING_DECISION':
         return 3;
       case 'AWAITING_EVENT_RESOLUTION':
+      case 'AWAITING_READER_EVENT_REWARD':
       case 'AWAITING_CENTER_DECISION':
       case 'AWAITING_HAND_DISCARD':
         return 4;
@@ -168,6 +169,10 @@ export function PlayTable({
     canSpendReaderBonusInPhase(view.phase, view.ruleset) && canActAsActivePlayer && !isBotActing;
 
   const [revealedHandMode, setRevealedHandMode] = useState<'sacrifice' | 'elemental'>('sacrifice');
+  const [selectedExchangeCardId, setSelectedExchangeCardId] = useState<string | null>(null);
+  useEffect(() => {
+    setSelectedExchangeCardId(null);
+  }, [view.phase, view.turn, view.pendingReaderEventReward?.eventCard.id]);
   const canUseRevealedBoardHandElemental =
     view.phase === 'AWAITING_EVENT_RESOLUTION' &&
     Boolean(view.ruleset.allowRevealedBoardElemental) &&
@@ -264,6 +269,14 @@ export function PlayTable({
     canActAsActivePlayer &&
     !isBotActing;
 
+  const canSelectEventRewardExchange =
+    view.phase === 'AWAITING_READER_EVENT_REWARD' &&
+    view.pendingReaderEventReward?.mode === 'exchange' &&
+    focusedPlayer.id === view.pendingReaderEventReward.readerId &&
+    (!isHumanVsBot || focusedPlayer.id === humanPlayerId) &&
+    !isBotActing &&
+    focusedHandHasCards;
+
   const canPickElementalHandCard =
     (isElementalWindow || isRevealedElementalActive) &&
     focusedPlayer.id === view.activePlayerId &&
@@ -282,6 +295,8 @@ export function PlayTable({
         ev.type === 'AbandonedCardClaimed' ||
         ev.type === 'AbandonedCardDeclined' ||
         ev.type === 'MajorContentionResolved' ||
+        ev.type === 'ReaderEventRewardClaimed' ||
+        ev.type === 'ReaderEventRewardDeclined' ||
         ev.type === 'TradeAccepted' ||
         ev.type === 'TradeRejected'
       ) {
@@ -463,6 +478,7 @@ export function PlayTable({
         isBotActing={isBotActing}
         liveReconciliation={liveReconciliation}
         selectedSacrificeIds={selectedSacrificeIds}
+        selectedExchangeCardId={selectedExchangeCardId}
         revealedHandMode={revealedHandMode}
         canUseRevealedBoardHandElemental={canUseRevealedBoardHandElemental}
         isRevealedElementalActive={isRevealedElementalActive}
@@ -505,15 +521,22 @@ export function PlayTable({
                   SACRIFICE MODE — Click Card(s) to Pay for Obstacle
                 </span>
               )}
+              {canSelectEventRewardExchange && view.pendingReaderEventReward && (
+                <span className="badge badge-warn" data-testid="hand-mode-badge">
+                  EXCHANGE MODE — Click 1 Card to Trade for {view.pendingReaderEventReward.eventCard.shortLabel}
+                </span>
+              )}
             </div>
             <span className="brand-sub">
-              {canSelectSacrifice
-                ? 'Click cards to sacrifice for obstacle (not activating elemental power)'
-                : needsHandDiscard
-                  ? 'Click card to discard to Veil'
-                  : canPickElementalHandCard
-                    ? 'Click any card to activate its element (consumes card → Veil)'
-                    : ''}
+              {canSelectEventRewardExchange
+                ? 'Select 1 card from your hand to send to the Veil in exchange for the resolved Event card'
+                : canSelectSacrifice
+                  ? 'Click cards to sacrifice for obstacle (not activating elemental power)'
+                  : needsHandDiscard
+                    ? 'Click card to discard to Veil'
+                    : canPickElementalHandCard
+                      ? 'Click any card to activate its element (consumes card → Veil)'
+                      : ''}
             </span>
           </div>
 
@@ -525,6 +548,8 @@ export function PlayTable({
             <div className="hand-cards-grid">
               {focusedPlayer.hand.map((card) => {
                 const isSelectedForSac = canSelectSacrifice && selectedSacrificeIds.includes(card.id);
+                const isSelectedForExchange =
+                  canSelectEventRewardExchange && selectedExchangeCardId === card.id;
                 const isSelectedForEl =
                   canPickElementalHandCard &&
                   elementalSelection.sourceKind === 'hand' &&
@@ -535,30 +560,37 @@ export function PlayTable({
                     card={card}
                     large
                     subtitle={
-                      canPickElementalHandCard && card.element
-                        ? ELEMENT_BADGE_LABEL[card.element]
-                        : canSelectSacrifice
-                          ? isSelectedForSac
-                            ? '✓ Sacrifice'
-                            : 'Sacrifice'
-                          : card.element
-                            ? ELEMENT_BADGE_LABEL[card.element]
-                            : undefined
+                      canSelectEventRewardExchange
+                        ? isSelectedForExchange
+                          ? '✓ Exchange → Veil'
+                          : 'Click to Exchange'
+                        : canPickElementalHandCard && card.element
+                          ? ELEMENT_BADGE_LABEL[card.element]
+                          : canSelectSacrifice
+                            ? isSelectedForSac
+                              ? '✓ Sacrifice'
+                              : 'Sacrifice'
+                            : card.element
+                              ? ELEMENT_BADGE_LABEL[card.element]
+                              : undefined
                     }
-                    selected={isSelectedForSac || isSelectedForEl}
+                    selected={isSelectedForSac || isSelectedForEl || isSelectedForExchange}
                     onClick={
-                      canSelectSacrifice
-                        ? () => onToggleSacrifice(card.id)
-                        : needsHandDiscard
-                          ? () =>
-                              onSendCommand({
-                                type: 'DiscardHandCard',
-                                playerId: focusedPlayer.id,
-                                cardId: card.id
-                              })
-                          : canPickElementalHandCard
-                            ? () => onSelectHandCardForElemental(card.id)
-                            : undefined
+                      canSelectEventRewardExchange
+                        ? () =>
+                            setSelectedExchangeCardId((prev) => (prev === card.id ? null : card.id))
+                        : canSelectSacrifice
+                          ? () => onToggleSacrifice(card.id)
+                          : needsHandDiscard
+                            ? () =>
+                                onSendCommand({
+                                  type: 'DiscardHandCard',
+                                  playerId: focusedPlayer.id,
+                                  cardId: card.id
+                                })
+                            : canPickElementalHandCard
+                              ? () => onSelectHandCardForElemental(card.id)
+                              : undefined
                     }
                   />
                 );

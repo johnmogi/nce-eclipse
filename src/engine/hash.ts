@@ -37,6 +37,8 @@ export function computeStateHash(state: Omit<GameState, 'stateHash'>): string {
     readingHistory: state.readingHistory,
     pendingEarthReorder: state.pendingEarthReorder ?? null,
     pendingMajorContention: state.pendingMajorContention ?? null,
+    pendingReaderEventReward: state.pendingReaderEventReward ?? null,
+    deferredReaderEventReward: state.deferredReaderEventReward ?? null,
     market: state.market ?? null,
     majorPending: state.majorPending,
     players: state.players.map((p) => ({

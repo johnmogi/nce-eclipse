@@ -278,6 +278,55 @@ export function chooseFairBotCommand(
     };
   }
 
+  // 1a. Reader Event-Card Reward decision (strictly from masked player view!)
+  if (view.phase === 'AWAITING_READER_EVENT_REWARD' && view.pendingReaderEventReward) {
+    const rew = view.pendingReaderEventReward;
+    if (rew.readerId !== botPlayerId) return null;
+    const evCard = rew.eventCard;
+    const botHand = bot.hand ?? [];
+    const scoreCard = (c: Card): number => {
+      const evolvesNow = isEligibleEvolution(
+        {
+          rank: bot.lineage.rank,
+          element: bot.lineage.element,
+          color: bot.lineage.color,
+          cardIds: bot.lineage.cardIds
+        },
+        c,
+        view.ruleset
+      );
+      if (evolvesNow) return 14 + c.vp;
+      if (cardMatchesFutureLineage(bot, c, view.ruleset)) return 6 + c.vp;
+      return c.vp;
+    };
+    const evScore = scoreCard(evCard);
+
+    if (rew.mode === 'take') {
+      // Hand below threshold (0–2): take if helpful, high VP, or hand is depleted (<=1)
+      if (policy === 'always-claim' || evScore >= 3 || botHand.length <= 1) {
+        return { type: 'ResolveReaderEventReward', playerId: botPlayerId, action: 'take' };
+      }
+      return { type: 'ResolveReaderEventReward', playerId: botPlayerId, action: 'decline' };
+    }
+
+    // Exchange mode (hand >= threshold): exchange weakest hand card if Event card strictly improves hand!
+    if (botHand.length > 0) {
+      const sortedWeakest = [...botHand].sort(
+        (a, b) => scoreCard(a) - scoreCard(b) || a.id.localeCompare(b.id)
+      );
+      const weakest = sortedWeakest[0]!;
+      if (evScore > scoreCard(weakest)) {
+        return {
+          type: 'ResolveReaderEventReward',
+          playerId: botPlayerId,
+          action: 'exchange',
+          exchangeCardId: weakest.id
+        };
+      }
+    }
+    return { type: 'ResolveReaderEventReward', playerId: botPlayerId, action: 'decline' };
+  }
+
   // 1b. Rank 7–9 Major Contention choice (strictly from public Board/Veil & bot lineage!)
   if (view.phase === 'AWAITING_MAJOR_CONTENTION' && view.pendingMajorContention) {
     if (view.pendingMajorContention.playerId !== botPlayerId) return null;
@@ -620,6 +669,12 @@ export function getAutomatedActorId(
     const chooser = state.pendingMajorContention.playerId;
     if (config.mode === 'auto-sim') return chooser;
     return chooser !== config.humanPlayerId ? chooser : null;
+  }
+
+  if (state.phase === 'AWAITING_READER_EVENT_REWARD' && state.pendingReaderEventReward) {
+    const readerId = state.pendingReaderEventReward.readerId;
+    if (config.mode === 'auto-sim') return readerId;
+    return readerId !== config.humanPlayerId ? readerId : null;
   }
 
   if (state.phase === 'AWAITING_MARKET' && state.market) {

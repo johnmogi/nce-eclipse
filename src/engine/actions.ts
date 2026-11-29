@@ -7,6 +7,7 @@ import {
   hasRemainingHandElementalAction
 } from './elemental-effects.js';
 import { getActiveCourtAuraVP } from './majors.js';
+import { isEventCardRewardPolicy } from './readings.js';
 import { evaluateReconciliation, eventCardToReality } from './reconciliation.js';
 import type {
   Element,
@@ -72,6 +73,18 @@ export function buildActionDescriptors(
     const canRead =
       viewer.role === 'admin' || viewer.playerId === state.currentReading.readerId;
     const recipient = state.players.find((p) => p.id === state.currentReading!.recipientId);
+    const eventRewardActive = isEventCardRewardPolicy(state.ruleset.readerBonusPolicy);
+    const threshold = state.ruleset.readerEventFreeThreshold ?? 3;
+    const rewardCostNote = eventRewardActive
+      ? state.ruleset.readerBonusPolicy === 'event_card_exchange'
+        ? `0 cost · If followed, earn resolved Minor Event (take free if <${threshold} cards, or exchange 1 hand card)`
+        : `0 cost · If followed, take resolved Minor Event freely when holding <${threshold} cards`
+      : '0 cost · Earns free Tier-1 Reader Bonus if followed & claimed';
+    const badRewardCostNote = eventRewardActive
+      ? state.ruleset.readerBonusPolicy === 'event_card_exchange'
+        ? `0 cost · If followed, earn final resolved Minor Event (take free if <${threshold} cards, or exchange 1 hand card)`
+        : `0 cost · If followed, take final resolved Minor Event freely when holding <${threshold} cards`
+      : '0 cost · Earns free Tier-1 Reader Bonus if followed & rejected';
     out.push({
       id: 'reading-good',
       commandType: 'GiveReading',
@@ -79,7 +92,7 @@ export function buildActionDescriptors(
       label: 'Advise: GOOD',
       sourceLabel: 'Reader Role',
       effectSummary: `Tell ${recipient?.name ?? 'recipient'} the concealed Center card is GOOD (you may tell the truth or bluff).`,
-      costLabel: '0 cost · Earns free Tier-1 Reader Bonus if followed & claimed',
+      costLabel: rewardCostNote,
       allowedTargets: ['Board · Center (Reader Peek)'],
       enabled: canRead,
       disabledReason: canRead ? undefined : 'Waiting for the designated Reader to advise.'
@@ -91,10 +104,55 @@ export function buildActionDescriptors(
       label: 'Advise: BAD',
       sourceLabel: 'Reader Role',
       effectSummary: `Tell ${recipient?.name ?? 'recipient'} the concealed Center card is BAD (you may tell the truth or bluff).`,
-      costLabel: '0 cost · Earns free Tier-1 Reader Bonus if followed & rejected',
+      costLabel: badRewardCostNote,
       allowedTargets: ['Board · Center (Reader Peek)'],
       enabled: canRead,
       disabledReason: canRead ? undefined : 'Waiting for the designated Reader to advise.'
+    });
+    return out;
+  }
+
+  // 1b. Reader Event-Card Reward Phase (immediate physical Event acquisition)
+  if (state.phase === 'AWAITING_READER_EVENT_REWARD' && state.pendingReaderEventReward) {
+    const rew = state.pendingReaderEventReward;
+    const evCard = state.cards[rew.eventCardId]!;
+    const reader = state.players.find((p) => p.id === rew.readerId);
+    const canClaim = viewer.role === 'admin' || viewer.playerId === rew.readerId;
+    if (rew.mode === 'take') {
+      out.push({
+        id: `reader-event-take-${evCard.id}`,
+        commandType: 'ResolveReaderEventReward',
+        category: 'reader_bonus',
+        label: `Take ${evCard.shortLabel} into Hand`,
+        sourceLabel: `Reader Event Reward (Hand ${reader?.hand.length ?? 0}/${rew.freeThreshold})`,
+        effectSummary: `Acquire resolved Left Event ${evCard.label} directly into your hand instead of the Veil (triggers mandatory evolution if eligible).`,
+        costLabel: '0 cost (hand below threshold)',
+        allowedTargets: ['Board · Event'],
+        enabled: canClaim
+      });
+    } else {
+      out.push({
+        id: `reader-event-exchange-${evCard.id}`,
+        commandType: 'ResolveReaderEventReward',
+        category: 'reader_bonus',
+        label: `Exchange 1 Hand Card for ${evCard.shortLabel}`,
+        sourceLabel: `Reader Event Reward (Hand ${reader?.hand.length ?? 0} ≥ ${rew.freeThreshold})`,
+        effectSummary: `Send 1 selected card from your hand to the Veil and take ${evCard.label} into your hand (triggers mandatory evolution if eligible).`,
+        costLabel: '1 hand card → Veil',
+        allowedTargets: ['Your Hand', 'Board · Event'],
+        enabled: canClaim && (reader?.hand.length ?? 0) > 0
+      });
+    }
+    out.push({
+      id: `reader-event-decline-${evCard.id}`,
+      commandType: 'ResolveReaderEventReward',
+      category: 'reader_bonus',
+      label: `Decline (${evCard.shortLabel} → Veil)`,
+      sourceLabel: 'Reader Event Reward',
+      effectSummary: `Pass on ${evCard.label} and send it normally to the Veil.`,
+      costLabel: '0 cost',
+      allowedTargets: [],
+      enabled: canClaim
     });
     return out;
   }

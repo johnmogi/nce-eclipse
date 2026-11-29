@@ -205,6 +205,21 @@ export function checkInvariants(state: GameState): InvariantReport {
     }
   }
 
+  if (state.phase === 'AWAITING_READER_EVENT_REWARD') {
+    const rew = state.pendingReaderEventReward;
+    if (!rew) {
+      violations.push('AWAITING_READER_EVENT_REWARD requires pendingReaderEventReward state');
+    } else {
+      if (state.board.event[0] !== rew.eventCardId || !state.eventRevealed) {
+        violations.push('pendingReaderEventReward eventCardId must be revealed in board.event[0]');
+      }
+      const evCard = state.cards[rew.eventCardId];
+      if (!evCard || evCard.family !== 'classic-number') {
+        violations.push('pendingReaderEventReward must only target a resolved Minor Event card (never a Major Court)');
+      }
+    }
+  }
+
   const expectedHash = computeStateHash(state);
   if (state.stateHash !== expectedHash) {
     violations.push(`State hash mismatch: stored "${state.stateHash}" vs computed "${expectedHash}"`);

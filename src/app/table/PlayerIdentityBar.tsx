@@ -35,6 +35,12 @@ export function PlayerIdentityBar({
     if (view.phase === 'AWAITING_MAJOR_CONTENTION' && view.pendingMajorContention?.playerId === p.id) {
       return { text: 'Major Contention Choice', tone: 'badge-warn' };
     }
+    if (
+      view.phase === 'AWAITING_READER_EVENT_REWARD' &&
+      view.pendingReaderEventReward?.readerId === p.id
+    ) {
+      return { text: 'Reader Event Reward', tone: 'badge-warn' };
+    }
     if (p.isCurrentReader && view.phase === 'AWAITING_READING') {
       return {
         text: isHumanVsBot && p.id === humanPlayerId ? 'Your Reading for Bot' : 'Reader',
