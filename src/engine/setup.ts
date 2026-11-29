@@ -48,7 +48,7 @@ export function createGame(
 
   const chosenElements: Element[] = options.startingElements
     ? [...options.startingElements]
-    : [...ELEMENTS.slice(0, ruleset.playerCount)];
+    : [...(ruleset.defaultStartingElements ?? ELEMENTS).slice(0, ruleset.playerCount)];
 
   if (chosenElements.length !== ruleset.playerCount) {
     throw new Error(`startingElements length must equal ruleset.playerCount (${ruleset.playerCount})`);

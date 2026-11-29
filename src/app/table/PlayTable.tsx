@@ -123,6 +123,8 @@ export function PlayTable({
   onToggleVeilCard,
   onUpdateElementalSelection,
   onSendCommand,
+  onAskBotForOffer,
+  botMarketMessage,
   onPlayAnotherSeed,
   onWatchFullReplay
 }: {
@@ -159,6 +161,8 @@ export function PlayTable({
   onToggleVeilCard: (cardId: string) => void;
   onUpdateElementalSelection: (patch: Partial<ElementalSelectionState>) => void;
   onSendCommand: (cmd: Command) => void;
+  onAskBotForOffer?: () => void;
+  botMarketMessage?: string | null;
   onPlayAnotherSeed: () => void;
   onWatchFullReplay: () => void;
 }) {
@@ -495,6 +499,8 @@ export function PlayTable({
         onOpenDaysBrowser={onOpenDaysBrowser}
         onSwitchViewer={(next) => onSwitchViewer(next)}
         onSendCommand={onSendCommand}
+        onAskBotForOffer={onAskBotForOffer}
+        botMarketMessage={botMarketMessage}
         onPlayAnotherSeed={onPlayAnotherSeed}
         onWatchFullReplay={onWatchFullReplay}
       />

@@ -44,7 +44,7 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
     // 2. Optional Pre-Reading Elemental Action: activate 4♠ (Air) on Deck of Days -> shuffle -> auto-advances to Reading!
     await page.locator('.hand-cards-grid .card-chip', { hasText: '4♠' }).click();
     await page.getByTestId('deck-of-days-zone').click();
-    const confirmAirBtn = page.getByRole('button', { name: /Confirm: Shuffle/i });
+    const confirmAirBtn = page.getByRole('button', { name: /Shuffle \d+ card/i });
     await expect(confirmAirBtn).toBeEnabled();
     await confirmAirBtn.click();
 
@@ -90,10 +90,10 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
       await page.getByTestId('confirm-earth-order-btn').click();
     } else if (bonusText.includes('Water')) {
       await page.getByTestId('veil-browser').locator('.browser-item-card.clickable').first().click();
-      await page.getByRole('button', { name: /Confirm: Resurface/i }).click();
+      await page.getByRole('button', { name: /Resurface .*Free Bonus/i }).click();
     } else {
       await page.getByTestId('deck-of-days-zone').click();
-      await page.getByRole('button', { name: /Confirm:/i }).click();
+      await page.getByRole('button', { name: /Free Bonus/i }).click();
     }
 
     // Bonus consumed cleanly; Human still retains control of Turn 3!
@@ -175,7 +175,8 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
     await expect(seedInput).toHaveValue('eclipse-me-001');
     await expect(page.getByTestId('accept-center-btn')).toBeVisible();
 
-    // Click ↺ Replay Seed -> reproduces exact identical Turn 1 initial state (8♦, 8♣, 2♦, Veil 0)!
+    // Open Tools drawer & click ↺ Replay Seed -> reproduces exact identical Turn 1 initial state (8♦, 8♣, 2♦, Veil 0)!
+    await page.getByTestId('tools-menu-btn').click();
     await page.getByTestId('replay-seed-btn').click();
     await expect(seedInput).toHaveValue('eclipse-me-001');
     await expect(page.getByTestId('proceed-to-reading-btn')).toBeVisible();
@@ -223,7 +224,8 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
     await page.getByTestId('confirm-earth-order-btn').click();
     await expect(page.getByTestId('accept-center-btn')).toBeVisible({ timeout: 10_000 });
 
-    // 4. Verify Rules tab exposes experimental chaining toggle defaulted to 1 (On Hold)
+    // 4. Verify Rules tab (via Tools drawer) exposes experimental chaining toggle defaulted to 1 (On Hold)
+    await page.getByTestId('tools-menu-btn').click();
     await page.getByRole('button', { name: 'Rules' }).click();
     const chainingSelect = page
       .locator('label', { hasText: 'Elemental Actions Per Turn' })

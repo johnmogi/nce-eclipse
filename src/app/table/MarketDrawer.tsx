@@ -13,12 +13,16 @@ export function MarketDrawer({
   market,
   viewerPlayer,
   canAct,
+  botMarketMessage,
+  onAskBotForOffer,
   onSendCommand
 }: {
   view: ProjectedGameView;
   market: ProjectedMarketView;
   viewerPlayer: ProjectedPlayerView;
   canAct: boolean;
+  botMarketMessage?: string | null;
+  onAskBotForOffer?: () => void;
   onSendCommand: (cmd: Command) => void;
 }) {
   const [selectedOfferIds, setSelectedOfferIds] = useState<string[]>([]);
@@ -60,17 +64,36 @@ export function MarketDrawer({
           </div>
         </div>
         {!activeOffer && (
-          <button
-            type="button"
-            className="btn btn-primary"
-            data-testid="close-market-btn"
-            disabled={!canAct}
-            onClick={() => onSendCommand({ type: 'CloseMarket', playerId: viewerPlayer.id })}
-          >
-            Close Market &amp; Begin Round {view.round} →
-          </button>
+          <div className="toolbar-group">
+            {onAskBotForOffer && (
+              <button
+                type="button"
+                className="btn"
+                data-testid="ask-bot-offer-btn"
+                disabled={!canAct}
+                onClick={onAskBotForOffer}
+              >
+                Ask Bot for Offer
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-primary"
+              data-testid="close-market-btn"
+              disabled={!canAct}
+              onClick={() => onSendCommand({ type: 'CloseMarket', playerId: viewerPlayer.id })}
+            >
+              Continue to Round {view.round} →
+            </button>
+          </div>
         )}
       </div>
+
+      {botMarketMessage && !activeOffer && (
+        <div className="brand-sub" data-testid="bot-market-message" style={{ marginBottom: 6 }}>
+          🤖 {botMarketMessage}
+        </div>
+      )}
 
       {activeOffer ? (
         <div className="market-offer-box" data-testid="market-active-offer">
@@ -190,7 +213,7 @@ export function MarketDrawer({
                 data-testid={`market-req-count-${cnt}`}
                 onClick={() => setRequestedCount(cnt)}
               >
-                {cnt === 0 ? '0 (1-Way Gift)' : `${cnt} card${cnt === 1 ? '' : 's'}`}
+                {cnt === 0 ? 'Gift (Free)' : `${cnt} Card${cnt === 1 ? '' : 's'}`}
               </button>
             ))}
 
@@ -217,9 +240,11 @@ export function MarketDrawer({
                 setSelectedOfferIds([]);
               }}
             >
-              {requestedCount === 0
-                ? `Gift ${selectedOfferIds.length} Card${selectedOfferIds.length === 1 ? '' : 's'}`
-                : `Propose Trade (${selectedOfferIds.length} for ${requestedCount})`}
+              {selectedOfferIds.length === 0
+                ? 'Pick Card(s) to Offer'
+                : requestedCount === 0
+                  ? `Send Gift (${selectedOfferIds.length} Card${selectedOfferIds.length === 1 ? '' : 's'})`
+                  : `Offer ${selectedOfferIds.length}-for-${requestedCount}`}
             </button>
           </div>
         </div>

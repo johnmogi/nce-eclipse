@@ -102,6 +102,7 @@ export interface Ruleset {
   readonly maxMinorRank: number; // 6 for 1.1/1.2 tutorials, 9 for 1.3 & Poker Prototype
   readonly includeCourts: boolean;
   readonly playerCount: number;
+  readonly defaultStartingElements?: readonly Element[];
   readonly startingHandSize: number;
   readonly maxHandSize: number;
   readonly unusedAcesInDeck: boolean;

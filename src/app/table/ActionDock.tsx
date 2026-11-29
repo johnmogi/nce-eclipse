@@ -51,6 +51,8 @@ export function ActionDock({
   onOpenDaysBrowser,
   onSwitchViewer,
   onSendCommand,
+  onAskBotForOffer,
+  botMarketMessage,
   onPlayAnotherSeed,
   onWatchFullReplay
 }: {
@@ -81,6 +83,8 @@ export function ActionDock({
   onOpenDaysBrowser: () => void;
   onSwitchViewer: (next: { role: 'player'; playerId: string }) => void;
   onSendCommand: (cmd: Command) => void;
+  onAskBotForOffer?: () => void;
+  botMarketMessage?: string | null;
   onPlayAnotherSeed: () => void;
   onWatchFullReplay: () => void;
 }) {
@@ -185,12 +189,12 @@ export function ActionDock({
               }
             >
               {elementalSelection.boardSlots.length > 0 && reqDays > 0
-                ? `👁 Privately Peek & Reorder (${elementalSelection.boardSlots.length} Board + Top ${reqDays})`
+                ? `👁 Peek & Reorder (${elementalSelection.boardSlots.length} Board + Top ${reqDays})`
                 : elementalSelection.boardSlots.length >= 2
-                  ? `👁 Privately Reorder Board (${elementalSelection.boardSlots.join(' ↔ ').toUpperCase()})`
+                  ? `👁 Reorder Board (${elementalSelection.boardSlots.join(' ↔ ').toUpperCase()})`
                   : elementalCtx.strength === 1
-                    ? '👁 Privately Peek #1 Next Upcoming (Tier 1)'
-                    : `👁 Privately Peek Top ${Math.min(elementalCtx.strength, view.daysCount)} of Immediate Future`}
+                    ? '👁 Peek Next Card (#1)'
+                    : `👁 Peek Top ${Math.min(elementalCtx.strength, view.daysCount)} Cards`}
             </button>
           ) : (
             <button
@@ -202,7 +206,7 @@ export function ActionDock({
                 if (cmdBuild.ok) onSendCommand(cmdBuild.command);
               }}
             >
-              {cmdBuild.ok ? `Confirm: ${cmdBuild.actionLabel}` : 'Click a Highlighted Target Above'}
+              {cmdBuild.ok ? cmdBuild.actionLabel : 'Pick a Target Above'}
             </button>
           )}
           <button
@@ -273,6 +277,8 @@ export function ActionDock({
           market={view.market}
           viewerPlayer={focusedPlayer}
           canAct={!isBotActing}
+          botMarketMessage={botMarketMessage}
+          onAskBotForOffer={onAskBotForOffer}
           onSendCommand={onSendCommand}
         />
       ) : view.phase === 'AWAITING_MAJOR_CONTENTION' && view.pendingMajorContention ? (
@@ -321,7 +327,7 @@ export function ActionDock({
                           })
                         }
                       >
-                        Take {rew.eventCard.shortLabel} into Hand
+                        Take {rew.eventCard.shortLabel}
                       </button>
                     ) : (
                       <button
@@ -340,8 +346,8 @@ export function ActionDock({
                         }}
                       >
                         {selectedGiveCard
-                          ? `Exchange ${selectedGiveCard.shortLabel} → ${rew.eventCard.shortLabel}`
-                          : 'Select 1 Hand Card Below to Exchange'}
+                          ? `Swap ${selectedGiveCard.shortLabel} for ${rew.eventCard.shortLabel}`
+                          : 'Pick 1 Card Below to Swap'}
                       </button>
                     )}
                     <button
@@ -356,7 +362,7 @@ export function ActionDock({
                         })
                       }
                     >
-                      Decline ({rew.eventCard.shortLabel} → Veil)
+                      Skip
                     </button>
                   </>
                 ) : controlMode === 'hotseat' ? (

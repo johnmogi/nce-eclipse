@@ -127,14 +127,15 @@ export const RULESET_PRESETS: Readonly<Record<string, Ruleset>> = {
   'poker-proto-e-event-reward': {
     id: 'poker-proto-e-event-reward',
     version: '2.0.0',
-    name: 'Experiment — Reader Event-Card Reward (48 Cards · Take <3 / Exchange ≥3)',
+    name: 'Experiment — Reader Event-Card Reward (48 Cards · Air vs Water · Take <3 / Swap ≥3)',
     category: 'prototype',
     description:
-      'Experimental 48-card Classic MVP replacing the delayed Tier-1 elemental Reader Bonus with immediate physical Event-card acquisition after encounter resolution: if the Reading is followed, the Reader may take the resolved Minor Event freely when holding 0–2 cards, or exchange 1 hand card → Veil for it when holding 3–5 cards (triggers mandatory evolution; excludes anchored Major Courts).',
+      'Experimental 48-card Classic MVP with opposite-color 2P lineages (Air ♠ vs Water ♥) for active Trading Markets, replacing the delayed Tier-1 elemental Reader Bonus with immediate Event-card acquisition after encounter resolution: if the Reading is followed, the Reader may take the resolved Minor Event freely when holding 0–2 cards, or swap 1 hand card → Veil for it when holding 3–5 cards (triggers mandatory evolution; excludes anchored Major Courts).',
     deckProfile: 'classic-48',
     maxMinorRank: 9,
     includeCourts: true,
     playerCount: 2,
+    defaultStartingElements: ['air', 'water'],
     startingHandSize: 3,
     maxHandSize: 5,
     unusedAcesInDeck: false,

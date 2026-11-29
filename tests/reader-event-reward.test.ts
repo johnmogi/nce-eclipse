@@ -10,6 +10,7 @@ import {
   type Command,
   type GameState
 } from '../src/engine/index.js';
+import { chooseFairBotMarketOffer } from '../src/sim/botController.js';
 import { runSimulationBatch } from '../src/sim/runner.js';
 
 const eventRewardRuleset = RULESET_PRESETS['poker-proto-e-event-reward']!;
@@ -228,6 +229,47 @@ describe('Experimental Ruleset — Reader Event-Card Reward (Take <3 / Exchange 
       const p1View = projectView(snap.state, { role: 'player', playerId: 'p1' });
       expect(p1View.pendingReaderEventReward).not.toBeNull();
       expect(p1View.players[1]!.hand).toBeNull();
+    }
+  });
+
+  it('7. Opposite-color 2P defaults (Air Black vs Water Red) on poker-proto-e-event-reward and masked-view chooseFairBotMarketOffer', () => {
+    const expState = createGame(eventRewardRuleset, 'opp-color-check');
+    expect(expState.players[0]!.primaryElement).toBe('air');
+    expect(expState.players[0]!.lineage.color).toBe('black');
+    expect(expState.players[1]!.primaryElement).toBe('water');
+    expect(expState.players[1]!.lineage.color).toBe('red');
+
+    // Standard Classic preset keeps legacy Air vs Fire untouched
+    const stdState = createGame(RULESET_PRESETS['poker-proto-e']!, 'opp-color-check');
+    expect(stdState.players[0]!.primaryElement).toBe('air');
+    expect(stdState.players[1]!.primaryElement).toBe('fire');
+
+    // Build a Market state where Bot (p2, Red Water) holds an off-color Black card (classic-air-05) useful to Human (p1, Black Air)
+    const baseMarketState = {
+      ...expState,
+      phase: 'AWAITING_MARKET' as const,
+      market: {
+        openedAfterRound: 2,
+        completedTrades: 0,
+        offersMadeByPlayer: { p1: 0, p2: 0 },
+        maxOffersPerPlayer: 2,
+        passedPlayerIds: [],
+        activeOffer: null
+      },
+      players: [
+        { ...expState.players[0]!, hand: ['classic-water-04', 'classic-earth-06'] },
+        { ...expState.players[1]!, hand: ['classic-air-05', 'classic-water-07'] }
+      ]
+    };
+    const maskedBotView = projectView(baseMarketState, { role: 'player', playerId: 'p2' });
+    expect(maskedBotView.players[0]!.hand).toBeNull(); // strictly masked
+    const offerCmd = chooseFairBotMarketOffer(maskedBotView, 'p2');
+    expect(offerCmd).not.toBeNull();
+    expect(offerCmd?.type).toBe('ProposeTrade');
+    if (offerCmd?.type === 'ProposeTrade') {
+      expect(offerCmd.offerCardIds).toEqual(['classic-air-05']);
+      expect(offerCmd.targetPlayerId).toBe('p1');
+      expect(offerCmd.requestedCount).toBe(1);
     }
   });
 });

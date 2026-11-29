@@ -186,7 +186,7 @@ function chooseFairReaderAdvice(
     if (evolvesNow && recipient.lineage.rank >= bot.lineage.rank) {
       return 'bad';
     }
-    if (!helpful && view.turn % 2 === 0) {
+    if (!helpful && Math.floor((view.turn - 1) / 2) % 2 === 1) {
       return 'good';
     }
     return helpful ? 'good' : 'bad';
@@ -244,6 +244,66 @@ function buildFairElementalPayload(
   if (view.daysCount >= 2) {
     return { targetZone: 'days', daysCount: 1, placement: 'bottom' };
   }
+  return null;
+}
+
+/**
+ * Fairness-guaranteed on-demand Bot Market Offer helper for Human vs Bot mode.
+ * Accepts ONLY a masked `ProjectedGameView` for `botPlayerId`.
+ * Returns a legal `ProposeTrade` command when Bot holds a card useful to the opponent
+ * and has remaining Market offers, or `null` when Bot has nothing worth proposing.
+ */
+export function chooseFairBotMarketOffer(
+  view: ProjectedGameView,
+  botPlayerId: string
+): Command | null {
+  if (view.status !== 'playing' || view.phase !== 'AWAITING_MARKET' || !view.market) return null;
+  if (view.market.activeOffer) return null;
+  if (view.viewer.role !== 'player' || view.viewer.playerId !== botPlayerId) {
+    throw new Error(
+      `Bot fairness violation: chooseFairBotMarketOffer requires a masked player view for "${botPlayerId}".`
+    );
+  }
+  const bot = view.players.find((p) => p.id === botPlayerId);
+  const opponent = view.players.find((p) => p.id !== botPlayerId);
+  if (!bot || !opponent || opponent.handCount <= 0) return null;
+
+  const botHand = bot.hand ?? [];
+  if (botHand.length === 0) return null;
+  const made = view.market.offersMadeByPlayer[botPlayerId] ?? 0;
+  if (made >= view.market.maxOffersPerPlayer) return null;
+
+  // 1. Prefer an off-color card that directly matches opponent's lineage color & is above their rank
+  const offColorMatch = botHand.find(
+    (c) =>
+      !cardMatchesFutureLineage(bot, c, view.ruleset) &&
+      c.color === opponent.lineage.color &&
+      c.rank > opponent.lineage.rank
+  );
+  if (offColorMatch) {
+    return {
+      type: 'ProposeTrade',
+      playerId: botPlayerId,
+      targetPlayerId: opponent.id,
+      offerCardIds: [offColorMatch.id],
+      requestedCount: 1
+    };
+  }
+
+  // 2. Otherwise offer any surplus card unhelpful to Bot (e.g., already passed rank) that can still help opponent
+  const surplusMatch = botHand.find(
+    (c) => !cardMatchesFutureLineage(bot, c, view.ruleset) && c.rank > opponent.lineage.rank
+  );
+  if (surplusMatch) {
+    return {
+      type: 'ProposeTrade',
+      playerId: botPlayerId,
+      targetPlayerId: opponent.id,
+      offerCardIds: [surplusMatch.id],
+      requestedCount: 1
+    };
+  }
+
   return null;
 }
 

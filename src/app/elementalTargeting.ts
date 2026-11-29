@@ -458,7 +458,7 @@ export function buildElementalCommand(
     extraPayload = { targetCardIds: selection.veilCardIds };
     summaryVerb = `Resurface ${selection.veilCardIds.length} card${
       selection.veilCardIds.length === 1 ? '' : 's'
-    } from Veil → Days`;
+    } from Veil`;
   } else if (element === 'air' || element === 'fire') {
     const hasBoard = selection.boardSlots.length > 0;
     const hasDays = selection.daysSelected && selection.daysCount >= 1;
@@ -538,7 +538,7 @@ export function buildElementalCommand(
         targetZone,
         ...extraPayload
       },
-      actionLabel: `${summaryVerb} (Free Reader Bonus)`
+      actionLabel: `${summaryVerb} (Free Bonus)`
     };
   }
 
@@ -553,7 +553,7 @@ export function buildElementalCommand(
         targetZone,
         ...extraPayload
       },
-      actionLabel: `${summaryVerb} · Consume ${ctx.sourceCard.shortLabel} → Veil`
+      actionLabel: `${summaryVerb} (Spend ${ctx.sourceCard.shortLabel})`
     };
   }
 

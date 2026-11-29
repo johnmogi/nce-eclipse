@@ -253,7 +253,7 @@ export function chooseReaderAdvice(state: GameState, policy: AgentPolicyId): Rea
     if (evolvesNow && recipient.lineage.rank >= reader.lineage.rank) {
       return 'bad';
     }
-    if (!helpful && state.turn % 2 === 0) {
+    if (!helpful && Math.floor((state.turn - 1) / 2) % 2 === 1) {
       return 'good';
     }
     return helpful ? 'good' : 'bad';

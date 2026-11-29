@@ -22,6 +22,7 @@ import {
 import type { AgentPolicyId } from '../sim/agents.js';
 import {
   advanceAutomatedStepsUntilHumanTurn,
+  chooseFairBotMarketOffer,
   getAutomatedActorId,
   runOneAutomatedStep,
   type HumanVsBotConfig,
@@ -145,6 +146,8 @@ export function App() {
   const [daysBrowserOpen, setDaysBrowserOpen] = useState<boolean>(false);
   const [veilTrayOpen, setVeilTrayOpen] = useState<boolean>(false);
   const [savesOpen, setSavesOpen] = useState<boolean>(false);
+  const [toolsOpen, setToolsOpen] = useState<boolean>(false);
+  const [botMarketMessage, setBotMarketMessage] = useState<string | null>(null);
   const [currentSessionId, setCurrentSessionId] = useState<string>(() => createSessionId('auto'));
   const [savedSessions, setSavedSessions] = useState<PersistedSession[]>([]);
   const [resumeBannerDismissed, setResumeBannerDismissed] = useState<boolean>(false);
@@ -235,7 +238,8 @@ export function App() {
   useEffect(() => {
     setSelectedSacrificeIds([]);
     setElementalSelection(INITIAL_ELEMENTAL_SELECTION);
-  }, [liveState.phase, liveState.turn, liveState.activePlayerId]);
+    setBotMarketMessage(null);
+  }, [liveState.phase, liveState.turn, liveState.activePlayerId, liveState.market?.activeOffer?.id]);
 
   const timelineSnapshots = useMemo(() => {
     const cmds = liveState.commandHistory.map((r) => r.command);
@@ -654,6 +658,22 @@ export function App() {
     setTab('play');
   }
 
+  function handleAskBotForOffer() {
+    if (controlMode !== 'human-vs-bot' || liveState.phase !== 'AWAITING_MARKET' || !liveState.market) {
+      return;
+    }
+    const bot = liveState.players.find((p) => p.id !== HUMAN_PLAYER_ID);
+    if (!bot) return;
+    const maskedBotView = projectView(liveState, { role: 'player', playerId: bot.id });
+    const cmd = chooseFairBotMarketOffer(maskedBotView, bot.id);
+    if (cmd) {
+      setBotMarketMessage(null);
+      sendCommand(cmd);
+    } else {
+      setBotMarketMessage(`${bot.name} has no trade to offer right now.`);
+    }
+  }
+
   function runLabBatch(count: number) {
     setSimRuns(count);
     const summary = runSimulationBatch({
@@ -674,26 +694,24 @@ export function App() {
 
   return (
     <div className="app-shell">
-      {/* Compact Unified Chrome */}
+      {/* Sleek 1-Row Play Header */}
       <header className="topbar topbar-compact">
         <div className="toolbar-group">
-          <div className="tabs">
-            <button className={`btn btn-sm ${tab === 'play' ? 'btn-active' : ''}`} onClick={() => setTab('play')}>
-              Play Table
+          {tab !== 'play' && (
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              onClick={() => {
+                setTab('play');
+                setToolsOpen(false);
+              }}
+            >
+              ← Back to Table
             </button>
-            <button className={`btn btn-sm ${tab === 'deck' ? 'btn-active' : ''}`} onClick={() => setTab('deck')}>
-              Card Catalogue ({view.deckComponents.length})
-            </button>
-            <button className={`btn btn-sm ${tab === 'rules' ? 'btn-active' : ''}`} onClick={() => setTab('rules')}>
-              Rules
-            </button>
-            <button className={`btn btn-sm ${tab === 'lab' ? 'btn-active' : ''}`} onClick={() => setTab('lab')}>
-              Simulation Lab
-            </button>
-          </div>
+          )}
 
           <select
-            className="select select-compact"
+            className="select select-compact topbar-preset-select"
             aria-label="Select game mode or tutorial"
             value={ruleset.id}
             onChange={(e) => {
@@ -719,13 +737,14 @@ export function App() {
 
           <input
             className="input mono input-compact"
-            style={{ width: 120 }}
+            style={{ width: 112 }}
             value={draftSeedInput}
             onChange={(e) => setDraftSeedInput(e.target.value)}
             placeholder="custom seed"
             title="Current game seed — edit to load a specific seed, or click New Game for a fresh shuffle"
           />
           <button
+            type="button"
             className="btn btn-sm btn-primary"
             title="Start a brand-new game (uses your edited custom seed if changed, otherwise generates a fresh random seed)"
             onClick={() => {
@@ -737,70 +756,14 @@ export function App() {
           >
             New Game
           </button>
-          <button
-            className="btn btn-sm"
-            data-testid="replay-seed-btn"
-            title="Restart the exact current seed from Turn 1"
-            onClick={() => startNewGame(ruleset, draftSeedInput.trim() || seed)}
-          >
-            ↺ Replay Seed
-          </button>
-          <button
-            className="btn btn-sm"
-            data-testid="save-game-topbar-btn"
-            title="Save an independent snapshot of this game (never overwritten by New Game)"
-            onClick={handleManualSaveCurrent}
-          >
-            Save
-          </button>
-          <button
-            className={`btn btn-sm ${savesOpen ? 'btn-active' : ''}`}
-            data-testid="saves-drawer-btn"
-            title="View, resume, or delete independently saved games"
-            onClick={() => setSavesOpen((o) => !o)}
-          >
-            Saves ({savedSessions.length})
-          </button>
         </div>
 
         <div className="toolbar-group">
-          {/* Play Control Mode Switcher (Default: Human vs Bot) */}
-          <button
-            className={`btn btn-sm ${controlMode === 'human-vs-bot' ? 'btn-active' : ''}`}
-            onClick={() => {
-              setControlMode('human-vs-bot');
-              setViewer({ role: 'player', playerId: HUMAN_PLAYER_ID });
-            }}
-          >
-            Human vs Bot
-          </button>
-          <button
-            className={`btn btn-sm ${controlMode === 'hotseat' ? 'btn-active' : ''}`}
-            onClick={() => setControlMode('hotseat')}
-          >
-            Hotseat
-          </button>
-          <button
-            className={`btn btn-sm ${controlMode === 'auto-sim' ? 'btn-active' : ''}`}
-            onClick={() => setControlMode('auto-sim')}
-          >
-            Auto-Sim
-          </button>
-
-          {controlMode === 'human-vs-bot' && (
-            <button
-              className={`btn btn-sm ${fastTestAutoHumanReading ? 'btn-active' : ''}`}
-              title="Optional Fast Test: auto-delivers your Reader advice for Bot while still keeping all your own turn decisions manual."
-              onClick={() => setFastTestAutoHumanReading((v) => !v)}
-            >
-              {fastTestAutoHumanReading ? 'Fast Test: On' : 'Fast Test'}
-            </button>
-          )}
-
           {controlMode === 'hotseat' &&
             view.players.map((p) => (
               <button
                 key={p.id}
+                type="button"
                 className={`btn btn-sm ${
                   viewer.role === 'player' && viewer.playerId === p.id ? 'btn-active' : ''
                 }`}
@@ -810,20 +773,37 @@ export function App() {
               </button>
             ))}
 
-          <button
-            className={`btn btn-sm ${viewer.role === 'admin' ? 'btn-active' : ''}`}
-            title="Toggle Admin God Mode Inspector (does not change player ownership)"
-            onClick={() =>
-              setViewer((v) =>
-                v.role === 'admin' ? { role: 'player', playerId: HUMAN_PLAYER_ID } : { role: 'admin' }
-              )
-            }
-          >
-            {viewer.role === 'admin' ? 'Exit Admin' : 'Admin Inspector'}
-          </button>
+          {viewer.role === 'admin' && (
+            <button
+              type="button"
+              className="btn btn-sm btn-active"
+              onClick={() => setViewer({ role: 'player', playerId: HUMAN_PLAYER_ID })}
+            >
+              Exit Admin
+            </button>
+          )}
 
+          <button
+            type="button"
+            className="btn btn-sm"
+            data-testid="save-game-topbar-btn"
+            title="Save an independent snapshot of this game (never overwritten by New Game)"
+            onClick={handleManualSaveCurrent}
+          >
+            Save
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${savesOpen ? 'btn-active' : ''}`}
+            data-testid="saves-drawer-btn"
+            title="View, resume, or delete independently saved games"
+            onClick={() => setSavesOpen((o) => !o)}
+          >
+            Saves ({savedSessions.length})
+          </button>
           {tab === 'play' && (
             <button
+              type="button"
               className={`btn btn-sm ${inspectorOpen ? 'btn-active' : ''}`}
               onClick={() => setInspectorOpen((o) => !o)}
             >
@@ -831,14 +811,146 @@ export function App() {
             </button>
           )}
           <button
-            className="btn btn-sm"
-            title={`Storage: ${storageKind}`}
-            onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+            type="button"
+            className={`btn btn-sm ${toolsOpen ? 'btn-active' : ''}`}
+            data-testid="tools-menu-btn"
+            title="Open views, play modes, Replay Seed, Admin Inspector, and theme"
+            onClick={() => setToolsOpen((o) => !o)}
           >
-            {theme === 'dark' ? 'Light' : 'Dark'}
+            ⚙ Tools {toolsOpen ? '▴' : '▾'}
           </button>
         </div>
       </header>
+
+      {toolsOpen && (
+        <div className="tools-drawer" data-testid="tools-drawer">
+          <div className="tools-drawer-group">
+            <span className="tools-drawer-label">Views</span>
+            <button
+              type="button"
+              className={`btn btn-sm ${tab === 'play' ? 'btn-active' : ''}`}
+              onClick={() => {
+                setTab('play');
+                setToolsOpen(false);
+              }}
+            >
+              Play Table
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${tab === 'deck' ? 'btn-active' : ''}`}
+              onClick={() => {
+                setTab('deck');
+                setToolsOpen(false);
+              }}
+            >
+              Card Catalogue ({view.deckComponents.length})
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${tab === 'rules' ? 'btn-active' : ''}`}
+              onClick={() => {
+                setTab('rules');
+                setToolsOpen(false);
+              }}
+            >
+              Rules
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${tab === 'lab' ? 'btn-active' : ''}`}
+              onClick={() => {
+                setTab('lab');
+                setToolsOpen(false);
+              }}
+            >
+              Simulation Lab
+            </button>
+          </div>
+
+          <div className="tools-drawer-group">
+            <span className="tools-drawer-label">Mode</span>
+            <button
+              type="button"
+              className={`btn btn-sm ${controlMode === 'human-vs-bot' ? 'btn-active' : ''}`}
+              onClick={() => {
+                setControlMode('human-vs-bot');
+                setViewer({ role: 'player', playerId: HUMAN_PLAYER_ID });
+                setToolsOpen(false);
+              }}
+            >
+              Human vs Bot
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${controlMode === 'hotseat' ? 'btn-active' : ''}`}
+              onClick={() => {
+                setControlMode('hotseat');
+                setToolsOpen(false);
+              }}
+            >
+              Hotseat
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${controlMode === 'auto-sim' ? 'btn-active' : ''}`}
+              onClick={() => {
+                setControlMode('auto-sim');
+                setToolsOpen(false);
+              }}
+            >
+              Auto-Sim
+            </button>
+            {controlMode === 'human-vs-bot' && (
+              <button
+                type="button"
+                className={`btn btn-sm ${fastTestAutoHumanReading ? 'btn-active' : ''}`}
+                title="Auto-delivers your Reader advice for Bot while keeping all your own turn decisions manual."
+                onClick={() => setFastTestAutoHumanReading((v) => !v)}
+              >
+                {fastTestAutoHumanReading ? 'Fast Test: On' : 'Fast Test'}
+              </button>
+            )}
+          </div>
+
+          <div className="tools-drawer-group">
+            <span className="tools-drawer-label">Utilities</span>
+            <button
+              type="button"
+              className="btn btn-sm"
+              data-testid="replay-seed-btn"
+              title="Restart the exact current seed from Turn 1"
+              onClick={() => {
+                startNewGame(ruleset, draftSeedInput.trim() || seed);
+                setToolsOpen(false);
+              }}
+            >
+              ↺ Replay Seed
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${viewer.role === 'admin' ? 'btn-active' : ''}`}
+              title="Toggle Admin God Mode Inspector (does not change player ownership)"
+              onClick={() => {
+                setViewer((v) =>
+                  v.role === 'admin' ? { role: 'player', playerId: HUMAN_PLAYER_ID } : { role: 'admin' }
+                );
+                setToolsOpen(false);
+              }}
+            >
+              {viewer.role === 'admin' ? 'Exit Admin' : 'Admin Inspector'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              title={`Storage: ${storageKind}`}
+              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+            >
+              {theme === 'dark' ? 'Light Theme' : 'Dark Theme'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {!resumeBannerDismissed &&
         liveState.commandHistory.length === 0 &&
@@ -941,6 +1053,8 @@ export function App() {
               setElementalSelection((prev) => ({ ...prev, ...patch }))
             }
             onSendCommand={sendCommand}
+            onAskBotForOffer={controlMode === 'human-vs-bot' ? handleAskBotForOffer : undefined}
+            botMarketMessage={botMarketMessage}
             onPlayAnotherSeed={() => startNewGame(ruleset, `${seed}-next`)}
             onWatchFullReplay={() => {
               setInspectorOpen(true);

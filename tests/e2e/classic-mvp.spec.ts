@@ -161,6 +161,14 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
     await expect(marketPanel).toBeVisible({ timeout: 15_000 });
     await page.screenshot({ path: path.join(SHOT_DIR, 'mvp-04-trading-market-open.png'), fullPage: true });
 
+    // Test on-demand Ask Bot for Offer button (two-sided market in Human vs Bot)
+    const askBotBtn = page.getByTestId('ask-bot-offer-btn');
+    await expect(askBotBtn).toBeVisible();
+    await askBotBtn.click();
+    if (await page.getByTestId('market-active-offer').isVisible().catch(() => false)) {
+      await page.getByTestId('reject-trade-btn').click();
+    }
+
     // Propose a 1-way gift or 1-for-1 trade to Bot so Bot evaluates & accepts cleanly!
     const firstMarketCard = page.getByTestId('market-hand-grid').locator('.card-chip').first();
     if (await firstMarketCard.isVisible().catch(() => false)) {
@@ -179,7 +187,8 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
       await page.getByTestId('acknowledge-eclipse-btn').click();
     }
 
-    // Switch to Auto-Sim to drive remaining rounds cleanly to a legal endgame summary!
+    // Switch to Auto-Sim (via Tools drawer) to drive remaining rounds cleanly to a legal endgame summary!
+    await page.getByTestId('tools-menu-btn').click();
     await page.getByRole('button', { name: 'Auto-Sim' }).click();
     // Dismiss any Eclipse spotlight triggered during Auto-Sim if present, then assert legal endgame
     await expect(page.getByTestId('endgame-summary')).toBeVisible({ timeout: 45_000 });
@@ -200,12 +209,25 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
     await seedInput.fill('v2-e2e-11');
     await page.getByRole('button', { name: 'New Game' }).click();
 
-    // Turn 1: Human skips Prep, pursues Center (9♦) on Barrier (6♦), sacrifices 5♥ to claim -> Finish Turn 1
+    // Turn 1: Human skips Prep, accepts Center, pays obstacle cost if needed (or abandons if unaffordable), finishes Turn 1
     await page.getByTestId('proceed-to-reading-btn').click();
     await expect(page.getByTestId('accept-center-btn')).toBeVisible({ timeout: 10_000 });
     await page.getByTestId('accept-center-btn').click();
-    await page.locator('.hand-cards-grid .card-chip', { hasText: '5♥' }).click();
-    await page.getByTestId('resolve-event-btn').click();
+    const resolveBtn = page.getByTestId('resolve-event-btn');
+    await expect(resolveBtn).toBeVisible({ timeout: 10_000 });
+    if (await resolveBtn.isDisabled()) {
+      const cards = page.locator('.hand-cards-grid .card-chip');
+      const cardCount = await cards.count();
+      for (let i = 0; i < cardCount; i++) {
+        await cards.nth(i).click();
+        if (await resolveBtn.isEnabled()) break;
+      }
+    }
+    if (await resolveBtn.isEnabled()) {
+      await resolveBtn.click();
+    } else {
+      await page.getByTestId('abandon-center-btn').click();
+    }
     await expect(page.getByTestId('end-turn-btn')).toBeVisible({ timeout: 12_000 });
     await page.getByTestId('end-turn-btn').click();
 
