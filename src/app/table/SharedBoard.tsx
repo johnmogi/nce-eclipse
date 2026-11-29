@@ -107,7 +107,11 @@ export function SharedBoard({
           <div className="table-zone-title">SHARED BOARD</div>
           {view.phase === 'AWAITING_ELEMENTAL_ACTION' && (
             <span className="badge badge-ok" data-testid="board-filled-badge">
-              ✓ {view.board.event.length + view.board.center.length + view.board.parallel.length}/3 Cards Dealt
+              ✓{' '}
+              {view.board.event.length +
+                view.board.center.length +
+                Math.min(1, view.board.parallel.length)}
+              /3 Cards Dealt
             </span>
           )}
         </div>
@@ -240,37 +244,50 @@ export function SharedBoard({
                 : undefined
             }
           >
-            <div className="slot-heading">Parallel</div>
+            <div className="slot-heading">
+              Parallel
+              {view.ruleset.boardOccupancyLimits.parallel > 1
+                ? ` (${view.board.parallel.length}/${view.ruleset.boardOccupancyLimits.parallel})`
+                : ''}
+            </div>
             {view.board.parallel.length === 0 ? (
               <div className="empty-card-outline sm">◇</div>
             ) : (
-              view.board.parallel.map((item, idx) =>
-                item.hidden ? (
-                  <CardBack
-                    key={`par-back-${idx}`}
-                    backGroup={item.backGroup}
-                    size="sm"
-                    highlighted={parallelClickable}
-                    selected={elementalSelection.boardSlots.includes('parallel')}
-                  />
-                ) : (
-                  <div
-                    key={item.card.id}
-                    className={`mini-face-card ${
-                      item.card.color === 'red' ? 'color-red' : 'color-black'
-                    } ${item.card.family === 'classic-court' ? 'slot-major-card' : ''}`}
-                  >
-                    <div className="mini-face-glyph">{item.card.shortLabel}</div>
-                    <div className="mini-face-tag">
-                      {item.card.family === 'classic-court'
-                        ? renderCourtTag(item.card.id, item.card.courtBonus)
-                        : item.privateToReader
-                          ? 'Next (Hidden)'
-                          : `${item.card.vp} VP`}
+              <div
+                className={
+                  view.board.parallel.length > 1 ? 'parallel-cards-row' : 'parallel-single-wrap'
+                }
+              >
+                {view.board.parallel.map((item, idx) =>
+                  item.hidden ? (
+                    <CardBack
+                      key={`par-back-${idx}`}
+                      backGroup={item.backGroup}
+                      size="sm"
+                      highlighted={parallelClickable}
+                      selected={elementalSelection.boardSlots.includes('parallel')}
+                    />
+                  ) : (
+                    <div
+                      key={item.card.id}
+                      className={`mini-face-card ${
+                        item.card.color === 'red' ? 'color-red' : 'color-black'
+                      } ${item.card.family === 'classic-court' ? 'slot-major-card' : ''} ${
+                        view.board.parallel.length > 1 ? 'mini-face-compact' : ''
+                      }`}
+                    >
+                      <div className="mini-face-glyph">{item.card.shortLabel}</div>
+                      <div className="mini-face-tag">
+                        {item.card.family === 'classic-court'
+                          ? renderCourtTag(item.card.id, item.card.courtBonus)
+                          : item.privateToReader
+                            ? 'Next (Hidden)'
+                            : `${item.card.vp} VP`}
+                      </div>
                     </div>
-                  </div>
-                )
-              )
+                  )
+                )}
+              </div>
             )}
           </div>
         </div>

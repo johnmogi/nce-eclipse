@@ -1045,6 +1045,13 @@ function executeValidatedPlan(
       })
     );
 
+    const shortLabels = plan.targetCardIds.map((id) => cards[id]!.shortLabel).join(', ');
+    const isPlural = plan.targetCardIds.length > 1;
+    const waterBeatSummary =
+      ruleset.waterResurfaceDestination === 'shuffled'
+        ? `${shortLabels} returned to Deck of Days and shuffled. ${isPlural ? 'Their new positions are' : 'Its new position is'} unknown.`
+        : `${shortLabels} returned to the ${ruleset.waterResurfaceDestination} of Deck of Days.`;
+
     newEvents.push(
       makeEvent(nextSeq(), turn, round, phase, ruleset.version, {
         actor: actor.id,
@@ -1053,7 +1060,7 @@ function executeValidatedPlan(
         source: sourceCommand,
         reason: 'water-resurface',
         visibility: 'public',
-        summary: `${actor.name} resolved Water (Resurface · strength ${strength}): returned ${plan.targetCardIds.length} card(s) from Veil to Deck of Days (${ruleset.waterResurfaceDestination}).`,
+        summary: waterBeatSummary,
         payload: {
           element,
           strength,
@@ -1192,7 +1199,7 @@ function executeValidatedPlan(
         ctx.boardEvent = [newBoardCards[idx]!];
         ctx.eventRevealed = ctx.phase === 'AWAITING_EVENT_RESOLUTION' || isMajorCard(cards[newBoardCards[idx]!]);
       } else if (slot === 'parallel') {
-        ctx.boardParallel = [newBoardCards[idx]!];
+        ctx.boardParallel = [newBoardCards[idx]!, ...ctx.boardParallel.slice(1)];
       } else {
         ctx.boardCenter = [newBoardCards[idx]!];
         ctx.centerRevealed = ctx.phase === 'AWAITING_EVENT_RESOLUTION' || isMajorCard(cards[newBoardCards[idx]!]);

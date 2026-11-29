@@ -124,6 +124,47 @@ export const RULESET_PRESETS: Readonly<Record<string, Ruleset>> = {
     boardOccupancyLimits: { event: 1, center: 1, parallel: 1 },
     features: MILESTONE_E_FEATURES
   },
+  'poker-proto-e-simplified': {
+    id: 'poker-proto-e-simplified',
+    version: '2.0.0',
+    name: 'Classic Simplified v1.0 Candidate (2-Slot Parallel · 4 Eclipses · Event Reward · Air vs Water)',
+    category: 'prototype',
+    description:
+      'Streamlined 48-card playtest candidate combining opposite-color 2P Aces (Air ♠ vs Water ♥) for active Trading Markets, immediate Event-card Reader Rewards (Take <3 / Swap ≥3), auto-claimed Treasures (manual Barriers/Trials), locked Water (Veil → Days shuffled), and a 2-Slot Sliding-FIFO Parallel Dimension calibrated to 4 Eclipses with deliberate Earth Triangulation.',
+    deckProfile: 'classic-48',
+    maxMinorRank: 9,
+    includeCourts: true,
+    playerCount: 2,
+    defaultStartingElements: ['air', 'water'],
+    startingHandSize: 3,
+    maxHandSize: 5,
+    unusedAcesInDeck: false,
+    maxEffectiveVP: 3,
+    allowedEvolutionColors: 'same-color',
+    maxEvolutionJump: 2,
+    evolutionTieBreak: 'lowest-rank-same-element',
+    readingTierHintsEnabled: false,
+    readerBonusOnAbandon: false,
+    ...BASE_E_DEFAULTS,
+    readerBonusPolicy: 'event_card_exchange',
+    readerEventFreeThreshold: 3,
+    readerBonusAnytimeOnTurn: false,
+    readerBonusConsumesTurnAction: false,
+    majorDefaultDeparture: 'fifo',
+    twoSlotTriangulationMode: 'parallel_plus_board',
+    autoClaimTreasures: true,
+    trialTargetElement: 'event',
+    trialRequireAdvantage: true,
+    trialAdvantageBonusVP: 1,
+    sacrificeDestination: 'veil',
+    declinedAbandonedPolicy: 'send_to_veil',
+    marketFrequencyRounds: 2,
+    eclipseVictoryCount: 4,
+    l11TargetRank: 0,
+    stopOnTargetRank: false,
+    boardOccupancyLimits: { event: 1, center: 1, parallel: 2 },
+    features: MILESTONE_E_FEATURES
+  },
   'poker-proto-e-event-reward': {
     id: 'poker-proto-e-event-reward',
     version: '2.0.0',
@@ -555,14 +596,15 @@ export const RULE_ANNOTATIONS: readonly RuleAnnotation[] = [
 export function cloneRulesetWithOverrides(
   base: Ruleset,
   overrides: Partial<Omit<Ruleset, 'features' | 'boardOccupancyLimits'>> & {
+    boardOccupancyLimits?: Partial<Ruleset['boardOccupancyLimits']>;
     features?: Partial<Omit<Ruleset['features'], 'majorEffects'>>;
   }
 ): Ruleset {
-  const { features: featureOverrides, ...rest } = overrides;
+  const { features: featureOverrides, boardOccupancyLimits: boardOverrides, ...rest } = overrides;
   return {
     ...base,
     ...rest,
-    boardOccupancyLimits: { ...base.boardOccupancyLimits },
+    boardOccupancyLimits: { ...base.boardOccupancyLimits, ...(boardOverrides ?? {}) },
     features: {
       ...base.features,
       ...(featureOverrides ?? {}),

@@ -102,8 +102,8 @@
   - **Option A — Intentional Placement via Elemental Action / High-Rank Control *(Recommended for Classic)*:**
     - Natural draws only place Courts into `Parallel` (never auto-filling Event/Center).
     - A player engineers Triangulation deliberately by:
-      1. Keeping an active Court in `Parallel` (or two via contention timing), AND
-      2. Using **Water (tier 3 / 3 VP)** to resurface a Court from the Veil onto an open Board slot (`Event` or `Center`), OR **Earth (tier 2–3)** to reposition a Court onto Event/Center, OR **Rank 7–9 Contention** allowing a contending Court to be *pinned* onto Event/Center instead of discarded!
+      1. Keeping active Court(s) in `Parallel`, AND
+      2. Using **Earth (tier 2–3)** to deliberately reposition a Court from Deck of Days onto Event/Center (Water NEVER resurfaces directly onto the Board — see `RD-19`).
     - Result: Triangulation becomes a deliberate, dramatic late-game win (~5–15% of games) instead of an 88% turn-8 accident.
   - **Option B — Keep Courts in Parallel/Eclipse only for Classic; defer Triangulation to R5 (`Death/Rebirth` + `Merkabah`):** Classic mode wins via Eclipse (`players + 1`) or Days exhaustion; Triangulation unlocks with bespoke Sun/Moon Majors in R5.
 - **Creator Decision:** **`PROVISIONAL CLASSIC MVP DEFAULT (re-scaffold v2.0.0 — Option A deliberate Earth placement with R2-Center-Court-Guard; zero accidental overflow Triangulation)`**
@@ -150,7 +150,7 @@
   - **Option B — `'treasure_only'` *(Recommended compromise)*:** Automatically claim **Treasures** (when `hand.length < maxHandSize`) with a prominent result toast showing the claimed card and any chained evolution, while keeping explicit `Claim / Leave for Next Player` on Barriers & Trials so strategic abandonment is always preserved.
   - **Option C — `'all_zero_cost_below_cap'`:** Auto-claim Treasure, Barrier, and Trial whenever `0` sacrifices are needed AND `hand.length < maxHandSize` (removes strategic refusal on zero-cost obstacles — *not recommended* unless playtesters confirm they never refuse zero-cost cards).
 - **Guardrail:** Does **not** add an after-reading elemental action or alter `maxHandSize`.
-- **Creator Decision:** `PENDING (remains 'manual' in v2.0.0)`
+- **Creator Decision:** `OPT-IN CANDIDATE IMPLEMENTED (autoClaimTreasures: false on poker-proto-e; autoClaimTreasures: true on poker-proto-e-simplified for side-by-side playtesting)`
 
 ### `RD-17` — Chained Elemental Hand Actions Per Turn `[OPEN / ON HOLD · EXPERIMENTAL SETTING ONLY]`
 - **Creator Note (`28 Nov 2026`):** Interested in exploring chained hand elemental actions for dramatic swings, explicitly kept **on hold / experimental setting only** (`maxElementalActionsPerTurn: 1` remains the canonical default; `2`, `3`, or `'unlimited'` are exposed strictly as experimental toggles in the Rules tab).
@@ -169,6 +169,18 @@
 - **Reproducible R2 Defect Recorded (`R2-BUG-01` — Strictly Deferred to R2):**
   - In Classic R1 playtest logs (`[#034]–[#038]`), arriving `K♣` (`0 VP` Classic Court) overflowed into `boardEvent` (`src/engine/majors.ts:260-280`) and was implicitly interpreted as a Treasure Event by `src/engine/reconciliation.ts:18` (`if (eventCard.family === 'classic-court') return 'treasure'`). Courts must **never** acquire Minor Event realities through implicit fallback logic; scheduled for R2 Major circulation fix (`RD-06`/`RD-07`), NOT redesigned in R1.1.
 - **Creator Decision:** **`AGREED & IMPLEMENTED IN R1.1 (28 Nov 2026)`**
+
+### `RD-19` — Water Resurfacing Boundary (`Veil → Deck of Days` Only) & Open Veil-to-Days / Turn-Sequence Questions `[BOUNDARY LOCKED · DETAILS OPEN]`
+- **Locked Boundary (`29 Nov 2026`):**
+  - **Veil resurfacing NEVER places cards directly onto the Board** — resurfaced cards move **only from the Veil into the Deck of Days** (`shuffled` Classic default).
+  - Elemental role separation locked: **Water** restores possibilities (`Veil → Days shuffled`), **Earth** creates order (`Days / Board` peek & reorder), **Fire** burns (`Board / Days → Veil`), **Air** disrupts (`Board / Days` shuffle).
+  - Free Reader Bonuses and future experimental Elemental Chaining (`RD-17`) cannot bypass element boundaries; earlier `Water → top of Days` default proposal is **withdrawn**.
+- **UX Clarity Implemented:** Water resolution now emits an unmistakable on-table Latest Beat message naming the resurfaced card(s) (e.g., *"Q♠ returned to Deck of Days and shuffled. Its new position is unknown."*).
+- **Still Open for Creator Sign-Off:**
+  1. Full Days shuffle vs. shuffling strictly below Immediate Future (`#4..#N`), and whether experimental `top`/`bottom` overrides remain in the Rules tab.
+  2. Deck-exhaustion interaction when a player holds a Water card at `days.length === 0`.
+  3. Final confirmation of `poker-proto-e-simplified` (2-Slot Sliding-FIFO Parallel + 4 Eclipses + Event-Card Reward + Opposite-Color Aces + Auto-Claim Treasures) vs. 1-Slot LIFO before promoting any default.
+- **Creator Decision:** **`BOUNDARY LOCKED (Veil → Days only); UX Beat Implemented; Full Veil→Days & Candidate Promotion Open for Playtest Sign-Off`**
 
 ---
 

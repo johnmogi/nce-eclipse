@@ -390,7 +390,8 @@ export function chooseFairBotCommand(
   // 1b. Rank 7–9 Major Contention choice (strictly from public Board/Veil & bot lineage!)
   if (view.phase === 'AWAITING_MAJOR_CONTENTION' && view.pendingMajorContention) {
     if (view.pendingMajorContention.playerId !== botPlayerId) return null;
-    const { incumbentCard, arrivingCard } = view.pendingMajorContention;
+    const { incumbentCard, incumbentCards, arrivingCard } = view.pendingMajorContention;
+    const candidates = [...(incumbentCards ?? [incumbentCard]), arrivingCard];
     const scoreCourt = (c: Card): number => {
       let s = (c.courtBonus ?? 1) * 2;
       if (c.element === bot.lineage.element) s += 8;
@@ -401,11 +402,11 @@ export function chooseFairBotCommand(
       if (!matchInVeil) s += 3;
       return s;
     };
-    const keepArriving = scoreCourt(arrivingCard) > scoreCourt(incumbentCard);
+    const sorted = [...candidates].sort((a, b) => scoreCourt(a) - scoreCourt(b) || a.id.localeCompare(b.id));
     return {
       type: 'ChooseMajorExit',
       playerId: botPlayerId,
-      cardId: keepArriving ? incumbentCard.id : arrivingCard.id
+      cardId: sorted[0]!.id
     };
   }
 

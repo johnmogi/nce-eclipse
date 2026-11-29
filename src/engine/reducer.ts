@@ -720,6 +720,88 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
   };
 
   /**
+   * RD-16 Option B: Auto-claim zero-decision Treasures (Left Event 7-9) when enabled on the ruleset.
+   * Keeps Barriers & Trials strictly manual so strategic abandonment is always preserved.
+   */
+  const tryAutoClaimTreasure = (source: string): boolean => {
+    if (!state.ruleset.autoClaimTreasures || boardEvent.length === 0 || boardCenter.length === 0) {
+      return false;
+    }
+    const evCard = state.cards[boardEvent[0]!]!;
+    const ctrCard = state.cards[boardCenter[0]!]!;
+    if (eventCardToReality(evCard) !== 'treasure') {
+      return false;
+    }
+
+    const activeCourtAuraVP = getActiveCourtAuraVP({
+      player: players[state.activePlayerIndex]!,
+      board: { event: boardEvent, center: boardCenter, parallel: boardParallel },
+      majorPending,
+      cards: state.cards
+    });
+    const breakdown = evaluateReconciliation({
+      player: players[state.activePlayerIndex]!,
+      eventCard: evCard,
+      centerCard: ctrCard,
+      sacrificeCardIds: [],
+      cards: state.cards,
+      ruleset: state.ruleset,
+      activeCourtAuraVP
+    });
+
+    newEvents.push(
+      makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
+        actor: activePlayer.id,
+        type: 'TreasureClaimed',
+        affectedCardIds: [ctrCard.id],
+        source,
+        reason: 'treasure-auto-claim',
+        visibility: 'public',
+        summary: `Treasure (${evCard.shortLabel})! ${activePlayer.name} automatically claimed ${ctrCard.label}.`,
+        payload: { breakdown, autoClaimed: true }
+      })
+    );
+
+    claimCenterAndEvolve(source);
+
+    let eligibleEventReward: {
+      readonly readerId: string;
+      readonly trigger: 'good_claimed' | 'bad_discarded' | 'good_abandoned';
+      readonly reason: string;
+    } | null = deferredReaderEventReward;
+
+    if (currentReading) {
+      const resReward = finalizeReadingReward({
+        reading: currentReading,
+        resolution: 'claimed',
+        sourceCard: ctrCard,
+        activePlayerId: activePlayer.id,
+        players,
+        readingHistory,
+        newEvents,
+        turn,
+        round,
+        phase,
+        ruleset: state.ruleset,
+        nextSeq
+      });
+      if (resReward.granted && resReward.trigger) {
+        eligibleEventReward = {
+          readerId: resReward.readerId,
+          trigger: resReward.trigger,
+          reason: resReward.reason
+        };
+      }
+      currentReading = null;
+    }
+
+    if (!offerEventCardRewardOrDiscard(eligibleEventReward, 'event-treasure-resolved')) {
+      phase = resolvePostEncounterPhase();
+    }
+    return true;
+  };
+
+  /**
    * R1.1 Revealed-Board Elemental Intervention reconciliation:
    * - Guarantees replacing/removing a revealed Event ALWAYS produces another valid revealed Event
    *   (never silently turning a failed Trial into a free claim).
@@ -828,6 +910,7 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
               }
             })
           );
+          tryAutoClaimTreasure(sourceName);
         } else if (boardEvent.length > 0) {
           const evId = boardEvent[0]!;
           const evCard = state.cards[evId]!;
@@ -1157,6 +1240,7 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
             }
           })
         );
+        tryAutoClaimTreasure('PursueCenter');
       } else {
         claimCenterAndEvolve('PursueCenter');
         finalizeReadingReward({
@@ -1320,6 +1404,7 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
                 }
               })
             );
+            tryAutoClaimTreasure('DiscardCenter');
           } else {
             claimCenterAndEvolve('DiscardCenter-replacement');
             phase = resolvePostEncounterPhase();
@@ -2412,7 +2497,7 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
             boardEvent = [placedId];
             eventRevealed = keepBoardRevealed || placedMajor;
           } else if (slot === 'parallel') {
-            boardParallel = [placedId];
+            boardParallel = [placedId, ...boardParallel.slice(1)];
           } else {
             boardCenter = [placedId];
             centerRevealed = keepBoardRevealed || placedMajor;
@@ -2809,13 +2894,14 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
         });
       }
       const pending = pendingMajorContention;
-      if (
-        command.cardId !== pending.incumbentCardId &&
-        command.cardId !== pending.arrivingCardId
-      ) {
+      const legalChoices = [
+        ...(pending.incumbentCardIds ?? [pending.incumbentCardId]),
+        pending.arrivingCardId
+      ];
+      if (!legalChoices.includes(command.cardId)) {
         return fail(state, command, {
           code: 'INVALID_MAJOR_CONTENTION_CHOICE',
-          message: `Choose either resident "${pending.incumbentCardId}" or arriving "${pending.arrivingCardId}" to exit to the Veil.`
+          message: `Choose one of ${legalChoices.join(', ')} to exit to the Veil.`
         });
       }
 
@@ -2893,6 +2979,7 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
                 }
               })
             );
+            tryAutoClaimTreasure('DiscardCenter');
           } else {
             claimCenterAndEvolve('DiscardCenter-replacement');
             phase = resolvePostEncounterPhase();

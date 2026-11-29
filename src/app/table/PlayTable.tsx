@@ -293,9 +293,11 @@ export function PlayTable({
   const activeElement = elementalCtx.activeElement;
 
   const recentNoticeEvent = useMemo(() => {
-    for (let i = view.events.length - 1; i >= Math.max(0, view.events.length - 8); i--) {
+    for (let i = view.events.length - 1; i >= Math.max(0, view.events.length - 10); i--) {
       const ev = view.events[i]!;
       if (
+        ev.type === 'ElementalEffectResolved' ||
+        ev.type === 'TreasureClaimed' ||
         ev.type === 'AbandonedCardClaimed' ||
         ev.type === 'AbandonedCardDeclined' ||
         ev.type === 'MajorContentionResolved' ||
@@ -309,6 +311,36 @@ export function PlayTable({
     }
     return null;
   }, [view.events]);
+
+  // Compact readable Bot Turn Recap (last 3 meaningful public beats from Bot so players don't need the raw Log)
+  const botTurnRecap = useMemo(() => {
+    if (!isHumanVsBot) return [] as string[];
+    const bot = view.players.find((p) => p.id !== humanPlayerId);
+    if (!bot) return [] as string[];
+    const beats: string[] = [];
+    for (let i = view.events.length - 1; i >= 0 && beats.length < 3; i--) {
+      const ev = view.events[i]!;
+      if (ev.actor !== bot.id) continue;
+      if (
+        ev.type === 'ElementalEffectResolved' ||
+        ev.type === 'ReadingGiven' ||
+        ev.type === 'CenterDiscarded' ||
+        ev.type === 'TreasureClaimed' ||
+        ev.type === 'BarrierReconciled' ||
+        ev.type === 'TrialPassed' ||
+        ev.type === 'CenterAbandoned' ||
+        ev.type === 'AbandonedCardClaimed' ||
+        ev.type === 'EvolutionChainCompleted' ||
+        ev.type === 'LineageEvolved' ||
+        ev.type === 'EclipseFormed' ||
+        ev.type === 'ReaderEventRewardClaimed' ||
+        ev.type === 'TradeAccepted'
+      ) {
+        beats.push(ev.summary);
+      }
+    }
+    return beats.reverse();
+  }, [view.events, view.players, isHumanVsBot, humanPlayerId]);
 
   return (
     <section className="panel table-panel">
@@ -365,6 +397,13 @@ export function PlayTable({
         <div className="table-recent-beat" data-testid="recent-beat-banner">
           <span className="badge">Latest Beat</span>
           <span>{recentNoticeEvent.summary}</span>
+        </div>
+      )}
+
+      {isHumanVsBot && botTurnRecap.length > 0 && view.status === 'playing' && (
+        <div className="bot-recap-strip" data-testid="bot-recap-strip">
+          <span className="badge">🤖 Bot Recap</span>
+          <span className="bot-recap-text">{botTurnRecap.join(' · ')}</span>
         </div>
       )}
 

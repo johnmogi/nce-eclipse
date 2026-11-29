@@ -255,4 +255,28 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
     await expect(page.getByText('Round 2 · Turn 3')).toBeVisible({ timeout: 12_000 });
     await expect(page.getByTestId('player-bonus-pill-p1')).toHaveCount(0);
   });
+
+  test('Scenario G (Classic Simplified v1.0 Candidate): selects 2-Slot Parallel / 4-Eclipse / Auto-Treasure / Event-Reward preset and verifies Parallel (x/2), Latest Beat, and Bot Recap strips', async ({
+    page
+  }) => {
+    await page.goto('/');
+
+    await page.getByLabel('Select game mode or tutorial').selectOption('poker-proto-e-simplified');
+    const seedInput = page.locator('input[placeholder="custom seed"]');
+    await seedInput.fill('court3-0027');
+    await page.getByRole('button', { name: 'New Game' }).click();
+
+    await expect(page.getByText('Round 1 · Turn 1')).toBeVisible();
+    await expect(page.getByTestId('board-slot-parallel')).toContainText('Parallel (1/2)');
+    await expect(page.getByText('Eclipse: 0/4').first()).toBeVisible();
+
+    // Advance straight to Reading -> Bot delivers advice -> Bot Recap strip appears cleanly
+    await page.getByTestId('proceed-to-reading-btn').click();
+    await expect(page.getByTestId('accept-center-btn')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('bot-recap-strip')).toBeVisible();
+    await page.screenshot({
+      path: path.join(SHOT_DIR, 'mvp-07-simplified-candidate-2slot.png'),
+      fullPage: true
+    });
+  });
 });

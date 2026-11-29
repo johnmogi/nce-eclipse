@@ -89,35 +89,34 @@
 2. **Left Event sets reality & threshold, never Center `[AGREED]`.**
 3. **Max 1 elemental hand action per turn `[AGREED]`.**
 
-### Turn Sequence (Pre-Reading Elemental Prep — Milestone E / Classic Target) `[PROVISIONAL — RD-03]`
-1. **Start of Turn (`START_TURN` / automatic transitions):**
-   - Activate any dormant Major whose 1-turn dormancy completed.
-   - Ensure Left Event and Center are populated (unless Center holds a face-up Abandoned card from prior turn).
-   - Enter **`AWAITING_ELEMENTAL_ACTION`** (Optional Pre-Reading Elemental Prep): player may activate 1 hand card OR spend an eligible Reader Bonus, OR click `AdvanceToReading`.
-2. **Abandoned Opportunity Check (`AWAITING_ABANDONED_CHOICE`) `[AGREED]`:**
-   - If the previous player abandoned Center on a Barrier/Trial, the active player may **claim it freely as Treasure** (skipping their normal reading) OR **decline it** (`send_to_veil` `[PROVISIONAL]`, then draw a fresh concealed Center for Reading).
-3. **Private Reading (`AWAITING_READING`) `[AGREED]`:**
+### Turn Sequence (Classic MVP `re-scaffold` v2.0.0 — Board-Set-First) `[LOCKED CORE · PROVISIONAL OPTIONS]`
+0. **Start of Turn (`TurnStarted` → Board Fill 3/3):**
+   - Emit `TurnStarted` first, awaken any dormant Court in Parallel whose 1-turn dormancy completed, then populate all 3 Board slots (`Left Event`, `Center`, `Right Parallel`) from Deck of Days before opening player decisions. Any drawn Classic Court routes exclusively to Parallel (checking Eclipse first, then Contention).
+1. **Abandoned Opportunity Check (`AWAITING_ABANDONED_CHOICE`) `[LOCKED — RD-18 AB-1]`:**
+   - Runs **before** Elemental Prep when the previous player abandoned Center on a Barrier/Trial.
+   - **Take Free Card:** Claim abandoned card as a free Treasure (triggers Mandatory Chained Evolution) and skip both Elemental Prep and Reading.
+   - **Decline:** Move abandoned card → Veil, draw a fresh concealed Center from Days, and enter Step 2.
+2. **Optional Pre-Reading Elemental Prep (`AWAITING_ELEMENTAL_ACTION`) `[LOCKED — RD-03 / RD-19]`:**
+   - Board is filled `3/3` with Event/Center concealed. Active player may spend 1 hand card (`Air` shuffle, `Fire` burn, `Water` resurface **`Veil → Deck of Days` only — never direct to Board**, `Earth` private peek/reorder across Board & Immediate Future), OR spend an eligible delayed Reader Bonus (if enabled), OR skip (`AdvanceToReading`) to preserve their 1-per-turn elemental action for Step 5.
+3. **Private Reading (`AWAITING_READING`) `[LOCKED]`:**
    - Designated Reader (clockwise next player; autonomous Bot in Human vs Bot) privately inspects concealed Center and advises **`GOOD`** or **`BAD`** (may bluff).
    - Canonical tier/color hints remain disabled by default (`readingTierHintsEnabled = false` `[PROVISIONAL]`).
-4. **Active Player Reading Choice (`AWAITING_READING_DECISION`) `[AGREED — RD-04 locked 27 Nov 2026]`:**
-   - **`PursueCenter` (Accept):** Reveals Center and Left Event → enters **`AWAITING_EVENT_RESOLUTION`**.
-   - **`DiscardCenter` (Reject & Draw Replacement):**
-     - Moves the rejected concealed Center card **face-up into the Veil** (immediately exposing whether the Reader's opinion was truthful or a bluff).
-     - Draws **1 fresh replacement card** from Deck of Days into Center (flipped face-up; cannot reject a second time) and flips **Left Event** face-up → enters **`AWAITING_EVENT_RESOLUTION`** (Treasure / Barrier / Trial).
-     - If Deck of Days is empty when drawing a replacement, skips cleanly to turn cleanup without crashing.
-     - *(Supersedes Executive Blueprint v0.2 §4.4 per §9 Creator Precedence; legacy `poker-proto-c` preset preserves `replaceCenterOnDiscard: false` for historical regression tests.)*
-5. **Event Resolution (`AWAITING_EVENT_RESOLUTION`) `[AGREED]`:**
-   - **Treasure (Left 7–9 / 3 VP):** Claim Center freely (no sacrifice permitted).
-   - **Barrier (Left 4–6 / 2 VP):** Reconcile with `effectiveVP >= 2` (lineage VP + sacrificed hand cards, subject to cap) OR **`AbandonCenter`**.
+4. **Active Player Reading Choice (`AWAITING_READING_DECISION`) `[LOCKED — RD-04]`:**
+   - **`PursueCenter` (Accept & Flip):** Reveals Center and Left Event → Step 5.
+   - **`DiscardCenter` (Reject & Redraw):** Moves rejected Card 1 **face-up → Veil** (exposing truthfulness/bluff), draws & flips 1 replacement Center card from Days (no second reject), and flips **Left Event** face-up → Step 5.
+5. **Encounter & Optional Revealed-Board Intervention (`AWAITING_EVENT_RESOLUTION`) `[LOCKED — RD-18]`:**
+   - If the active player did not spend their 1 ordinary elemental action in Step 2, they may play 1 hand card now before reconciling (burning/removing a revealed Event always draws & flips a real replacement Event).
+   - **Treasure (Left 7–9 / 3 VP):** Free claim (auto-claimed on `poker-proto-e-simplified` when `autoClaimTreasures = true`; manual confirm on `poker-proto-e`).
+   - **Barrier (Left 4–6 / 2 VP):** Reconcile with `effectiveVP >= 2` OR **`AbandonCenter`**.
    - **Trial (Left 1–3 / 1 VP):** Reconcile with `effectiveVP > 1` **AND** elemental leverage OR **`AbandonCenter`**.
    - On Claim: Center enters hand → immediate **Mandatory Chained Evolution**.
-   - On Abandon: Center stays face-up on Board for next player; resolved Left Event moves to Veil.
-6. **Hand Limit & Turn Cleanup (`AWAITING_HAND_DISCARD` → `READY_TO_END_TURN` → `EndTurn`):**
-   - If hand exceeds `maxHandSize`, discard excess to Veil.
-   - Unused Reader Bonuses eligible this turn expire at `EndTurn` (`[PROVISIONAL — RD-05]`).
-   - Unused concealed Left Event after `DiscardCenter` rotates to Veil (`rotateEventOnCenterDiscard = true` `[PROVISIONAL]`).
-   - Check round boundary → open **Trading Market** when scheduled (`R3`).
-   - Advance turn, refill empty Board slots, check completion / exhaustion.
+   - On Abandon: Center stays face-up on Board for next player (Step 1).
+6. **Event Cleanup, Reader Reward & Hand Cap (`AWAITING_READER_EVENT_REWARD` / `AWAITING_HAND_DISCARD` → `READY_TO_END_TURN`):**
+   - Under delayed bonuses (`poker-proto-e`): resolved Left Event → Veil; earned bonus unlocks next turn.
+   - Under Event-Card Reward (`poker-proto-e-event-reward` / `poker-proto-e-simplified`): when Reading was followed, Reader may **Take** the resolved Minor Event freely (hand `< 3`), **Swap** 1 hand card → Veil (hand `≥ 3`), or **Skip** (Event → Veil).
+   - If active player hand exceeds `maxHandSize = 5`, discard excess → Veil.
+7. **End Turn (`EndTurn`) & Scheduled Trading Market (`AWAITING_MARKET` every 2 completed rounds) `[LOCKED — RD-10]`:**
+   - Expire unused delayed bonuses eligible on this turn, check Deck exhaustion (`Winner of the Day`), open **Trading Market** at round boundaries (`R2, R4, R6…`), and advance cleanly to next turn's Step 0.
 
 ---
 

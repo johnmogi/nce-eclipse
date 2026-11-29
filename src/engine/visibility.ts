@@ -552,6 +552,11 @@ function buildOrderedZoneItems(params: {
     ? {
         playerId: state.pendingMajorContention.playerId,
         incumbentCard: state.cards[state.pendingMajorContention.incumbentCardId]!,
+        incumbentCards: (
+          state.pendingMajorContention.incumbentCardIds ?? [
+            state.pendingMajorContention.incumbentCardId
+          ]
+        ).map((id) => state.cards[id]!),
         arrivingCard: state.cards[state.pendingMajorContention.arrivingCardId]!,
         incumbentDormant: isMajorDormant(
           state.pendingMajorContention.incumbentCardId,

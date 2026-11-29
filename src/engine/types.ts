@@ -135,6 +135,8 @@ export interface Ruleset {
   readonly eclipseVictoryCount: number | 'players-plus-one';
   readonly majorContentionEnabled?: boolean; // Classic MVP R2: dedicated Parallel + contention/LIFO + Rank 7-9 choice (no auto-overflow)
   readonly majorDefaultDeparture?: MajorDeparturePolicy; // Default 'lifo' (arriving exits; incumbent stays)
+  readonly twoSlotTriangulationMode?: 'three_slots_only' | 'parallel_plus_board'; // Opt-in deliberate 2-slot Triangulation rule
+  readonly autoClaimTreasures?: boolean; // RD-16 Option B: auto-claim zero-decision Treasures (7-9) while keeping Barriers/Trials manual
   readonly eclipseCardDisposition?: EclipseCardDisposition; // Default 'both_to_veil' + persistent trophy beside Ace
   readonly l11TargetRank: number; // 0 = play until Days exhausted
   readonly stopOnTargetRank: boolean;
@@ -260,6 +262,7 @@ export type MajorContentionResumeContext =
 export interface PendingMajorContentionState {
   readonly playerId: string;
   readonly incumbentCardId: string;
+  readonly incumbentCardIds?: readonly string[];
   readonly arrivingCardId: string;
   readonly source: string;
   readonly resumeContext: MajorContentionResumeContext;
@@ -269,6 +272,7 @@ export interface PendingMajorContentionState {
 export interface ProjectedMajorContentionView {
   readonly playerId: string;
   readonly incumbentCard: Card;
+  readonly incumbentCards?: readonly Card[];
   readonly arrivingCard: Card;
   readonly incumbentDormant: boolean;
   readonly reason: string;

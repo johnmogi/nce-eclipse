@@ -323,26 +323,34 @@ export function evaluateCombos(ctx: MajorMutableBoard): GameOutcome | undefined 
     }
   }
 
-  // 2. Check Classic Triangulation (3 Majors occupying Event + Center + Parallel)
+  // 2. Check Classic Triangulation
   if (ctx.ruleset.features.triangulation) {
     const evCard = ctx.boardEvent[0] ? ctx.cards[ctx.boardEvent[0]] : undefined;
     const ctrCard = ctx.boardCenter[0] ? ctx.cards[ctx.boardCenter[0]] : undefined;
-    const parCard = ctx.boardParallel[0] ? ctx.cards[ctx.boardParallel[0]] : undefined;
+    const parCards = ctx.boardParallel.map((id) => ctx.cards[id]).filter((c): c is Card => isMajorCard(c));
 
-    if (isMajorCard(evCard) && isMajorCard(ctrCard) && isMajorCard(parCard)) {
+    const triThreeSlots = isMajorCard(evCard) && isMajorCard(ctrCard) && parCards.length >= 1;
+    // Explicit 2-slot deliberate Triangulation: 3 Majors on Board with >= 1 intentionally placed in Event or Center
+    const triTwoSlotDeliberate =
+      ctx.ruleset.twoSlotTriangulationMode === 'parallel_plus_board' &&
+      parCards.length >= 2 &&
+      (isMajorCard(evCard) || isMajorCard(ctrCard));
+
+    if (triThreeSlots || triTwoSlotDeliberate) {
+      const triCards: Card[] = triThreeSlots
+        ? [evCard!, ctrCard!, parCards[0]!]
+        : [...parCards.slice(0, 2), isMajorCard(evCard) ? evCard! : ctrCard!];
       ctx.newEvents.push(
         makeEvent(ctx.nextSeq(), ctx.turn, ctx.round, ctx.phase, ctx.ruleset.version, {
           actor: activePlayer.id,
           type: 'TriangulationCompleted',
-          affectedCardIds: [evCard!.id, ctrCard!.id, parCard!.id],
+          affectedCardIds: triCards.map((c) => c.id),
           source: 'evaluateCombos',
-          reason: 'three-slot-triangulation',
+          reason: triThreeSlots ? 'three-slot-triangulation' : 'two-slot-deliberate-triangulation',
           visibility: 'public',
-          summary: `TRIANGULATION! ${activePlayer.name} aligned three Major Arcana across all three Board slots (${evCard!.shortLabel} · ${ctrCard!.shortLabel} · ${parCard!.shortLabel})!`,
+          summary: `TRIANGULATION! ${activePlayer.name} aligned three Major Arcana across the Board (${triCards.map((c) => c.shortLabel).join(' · ')})!`,
           payload: {
-            eventCardId: evCard!.id,
-            centerCardId: ctrCard!.id,
-            parallelCardId: parCard!.id
+            cardIds: triCards.map((c) => c.id)
           }
         })
       );
@@ -352,7 +360,7 @@ export function evaluateCombos(ctx: MajorMutableBoard): GameOutcome | undefined 
         reason: 'triangulation_victory',
         winnerIds: [activePlayer.id],
         highestRank,
-        summary: `${activePlayer.name} achieved Triangulation Victory (${evCard!.shortLabel} · ${ctrCard!.shortLabel} · ${parCard!.shortLabel})!`
+        summary: `${activePlayer.name} achieved Triangulation Victory (${triCards.map((c) => c.shortLabel).join(' · ')})!`
       };
     }
   }
@@ -408,28 +416,31 @@ export function resolveMajorArrival(
     }
   }
 
-  // Step 2: Parallel empty or occupied by a Minor -> Court claims Parallel (dormant 1 turn)
-  const parallelResidentId = ctx.boardParallel[0];
-  const parallelResident = parallelResidentId ? ctx.cards[parallelResidentId] : undefined;
-
-  if (!parallelResident || !isMajorCard(parallelResident)) {
-    if (parallelResidentId && parallelResident) {
-      ctx.boardParallel.shift();
-      ctx.veil.push(parallelResidentId);
+  // Step 2: Parallel has open Court capacity (supports both 1-slot and 2-slot Parallel)
+  const parallelCap = Math.max(1, ctx.ruleset.boardOccupancyLimits.parallel);
+  const minorIdsInParallel = ctx.boardParallel.filter((id) => !isMajorCard(ctx.cards[id]));
+  if (minorIdsInParallel.length > 0) {
+    for (const mId of minorIdsInParallel) {
+      const mCard = ctx.cards[mId]!;
+      removeCardFromBoardSlot(ctx, mId);
+      ctx.veil.push(mId);
       ctx.newEvents.push(
         makeEvent(ctx.nextSeq(), ctx.turn, ctx.round, ctx.phase, ctx.ruleset.version, {
           actor: 'system',
           type: 'CardMoved',
-          affectedCardIds: [parallelResidentId],
+          affectedCardIds: [mId],
           source,
           reason: 'displaced-by-major-arrival',
           visibility: 'public',
-          summary: `${parallelResident.label} displaced from Parallel chamber to the Veil by arriving Classic Court ${arrivingCard.label}.`,
+          summary: `${mCard.label} displaced from Parallel chamber to the Veil by arriving Classic Court ${arrivingCard.label}.`,
           payload: { from: 'parallel', to: 'veil' }
         })
       );
     }
+  }
 
+  const residentMajorIds = ctx.boardParallel.filter((id) => isMajorCard(ctx.cards[id]));
+  if (residentMajorIds.length < parallelCap) {
     ctx.boardParallel.push(majorCardId);
     ctx.majorPending.push({ cardId: majorCardId, dormantUntilTurn: ctx.turn + 1 });
 
@@ -445,6 +456,8 @@ export function resolveMajorArrival(
         payload: {
           cardId: majorCardId,
           destination: 'parallel',
+          slotCount: ctx.boardParallel.length,
+          parallelCap,
           courtBonus: arrivingCard.courtBonus ?? null,
           dormantUntilTurn: ctx.turn + 1
         }
@@ -458,30 +471,34 @@ export function resolveMajorArrival(
     return { status: 'placed' };
   }
 
-  // Step 3: Non-Matching Court Contention in Parallel Dimension!
+  // Step 3: Non-Matching Court Contention in Full Parallel Dimension!
+  const parallelResident = ctx.cards[residentMajorIds[0]!]!;
   const allowPause = options.allowContentionPause !== false && ctx.ruleset.majorContentionEnabled !== false;
   if (allowPause && activePlayer.lineage.rank >= 7) {
     const pendingContention: PendingMajorContentionState = {
       playerId: activePlayer.id,
       incumbentCardId: parallelResident.id,
+      incumbentCardIds: [...residentMajorIds],
       arrivingCardId: arrivingCard.id,
       source,
       resumeContext,
       deferReadingForPreElemental: options.deferReadingForPreElemental
     };
 
+    const resSummary = residentMajorIds.map((id) => ctx.cards[id]!.shortLabel).join(' & ');
     ctx.newEvents.push(
       makeEvent(ctx.nextSeq(), ctx.turn, ctx.round, 'AWAITING_MAJOR_CONTENTION', ctx.ruleset.version, {
         actor: activePlayer.id,
         type: 'MajorContentionPaused',
-        affectedCardIds: [parallelResident.id, arrivingCard.id],
+        affectedCardIds: [...residentMajorIds, arrivingCard.id],
         source,
         reason: 'rank7-major-contention',
         visibility: 'public',
-        summary: `Major Contention! ${arrivingCard.label} (${arrivingCard.shortLabel}) challenges resident ${parallelResident.label} (${parallelResident.shortLabel}) in Parallel — ${activePlayer.name} (Rank ${activePlayer.lineage.rank}) chooses which Court exits to the Veil.`,
+        summary: `Major Contention! ${arrivingCard.label} (${arrivingCard.shortLabel}) challenges resident ${resSummary} in Parallel — ${activePlayer.name} (Rank ${activePlayer.lineage.rank}) chooses which Court exits to the Veil.`,
         payload: {
           playerId: activePlayer.id,
           incumbentCardId: parallelResident.id,
+          incumbentCardIds: [...residentMajorIds],
           arrivingCardId: arrivingCard.id
         }
       })
@@ -592,27 +609,28 @@ export function resolveRank7MajorChoice(
   pending: PendingMajorContentionState,
   chosenExitCardId: string
 ): GameOutcome | undefined {
-  const incumbent = ctx.cards[pending.incumbentCardId]!;
+  const incumbentIds = pending.incumbentCardIds ?? [pending.incumbentCardId];
   const arriving = ctx.cards[pending.arrivingCardId]!;
   const activePlayer = ctx.players[ctx.activePlayerIndex]!;
 
   if (chosenExitCardId === pending.arrivingCardId) {
-    // Keep incumbent in Parallel; arriving exits to Veil
+    const keptSummary = incumbentIds.map((id) => ctx.cards[id]!.shortLabel).join(' & ');
     ctx.veil.push(arriving.id);
     ctx.newEvents.push(
       makeEvent(ctx.nextSeq(), ctx.turn, ctx.round, ctx.phase, ctx.ruleset.version, {
         actor: activePlayer.id,
         type: 'MajorContentionResolved',
-        affectedCardIds: [incumbent.id, arriving.id],
+        affectedCardIds: [...incumbentIds, arriving.id],
         source: 'ChooseMajorExit',
         reason: 'rank7-major-choice',
         visibility: 'public',
-        summary: `${activePlayer.name} (Rank ${activePlayer.lineage.rank}) kept resident ${incumbent.label} (${incumbent.shortLabel}) in Parallel and sent arriving ${arriving.label} (${arriving.shortLabel}) to the Veil.`,
+        summary: `${activePlayer.name} (Rank ${activePlayer.lineage.rank}) kept resident ${keptSummary} in Parallel and sent arriving ${arriving.label} (${arriving.shortLabel}) to the Veil.`,
         payload: {
           policy: 'rank7_choice',
-          incumbentCardId: incumbent.id,
+          incumbentCardId: pending.incumbentCardId,
+          incumbentCardIds: incumbentIds,
           arrivingCardId: arriving.id,
-          keptCardId: incumbent.id,
+          keptCardId: pending.incumbentCardId,
           exitedCardId: arriving.id
         }
       })
@@ -632,9 +650,10 @@ export function resolveRank7MajorChoice(
     return undefined;
   }
 
-  // Exit incumbent to Veil; arriving enters Parallel dormant 1 turn
-  removeCardFromBoardSlot(ctx, incumbent.id);
-  ctx.veil.push(incumbent.id);
+  // Exit the chosen resident Court to Veil; arriving enters Parallel dormant 1 turn
+  const exitedIncumbent = ctx.cards[chosenExitCardId]!;
+  removeCardFromBoardSlot(ctx, exitedIncumbent.id);
+  ctx.veil.push(exitedIncumbent.id);
   ctx.boardParallel.push(arriving.id);
   ctx.majorPending.push({ cardId: arriving.id, dormantUntilTurn: ctx.turn + 1 });
 
@@ -642,17 +661,18 @@ export function resolveRank7MajorChoice(
     makeEvent(ctx.nextSeq(), ctx.turn, ctx.round, ctx.phase, ctx.ruleset.version, {
       actor: activePlayer.id,
       type: 'MajorContentionResolved',
-      affectedCardIds: [incumbent.id, arriving.id],
+      affectedCardIds: [...incumbentIds, arriving.id],
       source: 'ChooseMajorExit',
       reason: 'rank7-major-choice',
       visibility: 'public',
-      summary: `${activePlayer.name} (Rank ${activePlayer.lineage.rank}) sent resident ${incumbent.label} (${incumbent.shortLabel}) to the Veil and welcomed ${arriving.label} (${arriving.shortLabel}) into Parallel (dormant until Turn ${ctx.turn + 1}).`,
+      summary: `${activePlayer.name} (Rank ${activePlayer.lineage.rank}) sent resident ${exitedIncumbent.label} (${exitedIncumbent.shortLabel}) to the Veil and welcomed ${arriving.label} (${arriving.shortLabel}) into Parallel (dormant until Turn ${ctx.turn + 1}).`,
       payload: {
         policy: 'rank7_choice',
-        incumbentCardId: incumbent.id,
+        incumbentCardId: exitedIncumbent.id,
+        incumbentCardIds: incumbentIds,
         arrivingCardId: arriving.id,
         keptCardId: arriving.id,
-        exitedCardId: incumbent.id
+        exitedCardId: exitedIncumbent.id
       }
     })
   );
@@ -660,11 +680,11 @@ export function resolveRank7MajorChoice(
     makeEvent(ctx.nextSeq(), ctx.turn, ctx.round, ctx.phase, ctx.ruleset.version, {
       actor: activePlayer.id,
       type: 'CardMoved',
-      affectedCardIds: [incumbent.id],
+      affectedCardIds: [exitedIncumbent.id],
       source: 'ChooseMajorExit',
       reason: 'rank7-major-choice',
       visibility: 'public',
-      summary: `${incumbent.label} exited Parallel Dimension to the Veil.`,
+      summary: `${exitedIncumbent.label} exited Parallel Dimension to the Veil.`,
       payload: { from: 'parallel', to: 'veil' }
     })
   );
