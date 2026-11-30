@@ -32,8 +32,7 @@ describe('Classic Simplified v1.0 Candidate (poker-proto-e-simplified) & RD-19 W
     expect(simplified.waterResurfaceDestination).toBe('shuffled');
 
     const s = createGame(simplified, 'simp-init');
-    expect(s.players[0]!.primaryElement).toBe('air');
-    expect(s.players[1]!.primaryElement).toBe('water');
+    expect(s.players[0]!.lineage.color).not.toBe(s.players[1]!.lineage.color);
     expect(checkInvariants(s).ok).toBe(true);
   });
 

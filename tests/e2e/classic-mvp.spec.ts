@@ -13,69 +13,65 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
     ensureShotDir();
   });
 
-  test('Scenario B (Strategic Turn-1 Eclipse on mvp-e2e-136): Fire burns Event -> K♠ meets K♥ in Parallel -> Eclipse Resolution Spotlight pauses -> persistent ☀ K +3 trophy locks beside Ace -> continues to Reading', async ({
+  test('Scenario B (Strategic Turn-1 Eclipse on v3-e2e-151): Fire burns Event -> Q♣ meets Q♦ in Parallel -> Eclipse Resolution Spotlight pauses -> persistent ☀ Q +2 trophy locks beside Ace -> continues to Reading', async ({
     page
   }) => {
     await page.goto('/');
 
     const seedInput = page.locator('input[placeholder="custom seed"]');
-    await seedInput.fill('mvp-e2e-136');
+    await seedInput.fill('v3-e2e-151');
     await page.getByRole('button', { name: 'New Game' }).click();
 
-    // Verify Parallel holds K♥ (Dormant) and Deck of Days #1 Next Upcoming shows a Major back!
-    await expect(page.getByTestId('board-slot-parallel')).toContainText('K♥');
+    // Verify Parallel holds Q♦ (Dormant) and Deck of Days #1 Next Upcoming shows a Major back!
+    await expect(page.getByTestId('board-slot-parallel')).toContainText('Q♦');
     await expect(page.getByTestId('board-slot-parallel')).toContainText('Dormant');
     await page.getByTestId('deck-of-days-zone').click();
     await expect(page.getByTestId('immediate-future-card-1')).toContainText('Major back');
     await page.getByRole('button', { name: 'Close Browser' }).click();
 
-    // Activate 4♣ (Fire) on Board Event -> burns Event -> draws K♠ -> K♠ meets K♥ in Parallel -> ECLIPSE!
-    await page.locator('.hand-cards-grid .card-chip', { hasText: '4♣' }).click();
+    // Activate 9♣ (Fire) on Board Event -> burns Event -> draws Q♣ -> Q♣ meets Q♦ in Parallel -> ECLIPSE!
+    await page.locator('.hand-cards-grid .card-chip', { hasText: '9♣' }).click();
     await page.getByTestId('board-slot-event').click();
     await page.getByTestId('confirm-prep-elemental-btn').click();
 
-    // Verify the Eclipse Resolution Spotlight pauses clearly showing both Courts + permanent +3 VP + 1/3 Eclipses!
+    // Verify the Eclipse Resolution Spotlight pauses clearly showing both Courts + trigger context + permanent +2 VP + 1/3 Eclipses!
     const overlay = page.getByTestId('eclipse-resolution-overlay');
     await expect(overlay).toBeVisible();
     await expect(overlay).toContainText('ECLIPSE FORMED');
-    await expect(overlay).toContainText('K♥');
-    await expect(overlay).toContainText('K♠');
-    await expect(overlay).toContainText('+3 VP');
+    await expect(overlay).toContainText('Q♦');
+    await expect(overlay).toContainText('Q♣');
+    await expect(overlay).toContainText('+2 VP');
     await expect(overlay).toContainText('1 / 3');
     await page.screenshot({ path: path.join(SHOT_DIR, 'mvp-01-eclipse-spotlight.png'), fullPage: true });
 
-    // Acknowledge Eclipse -> spotlight closes, persistent trophy ☀ K +3 sits beside Player 1's Ace, Reading proceeds!
+    // Acknowledge Eclipse -> spotlight closes, persistent trophy ☀ Q +2 sits beside Player 1's Ace, Reading proceeds!
     await page.getByTestId('acknowledge-eclipse-btn').click();
     await expect(overlay).toHaveCount(0);
-    await expect(page.getByTestId('player-eclipse-trophies-p1')).toContainText('☀ K +3');
+    await expect(page.getByTestId('player-eclipse-trophies-p1')).toContainText('☀ Q +2');
     await expect(page.getByTestId('player-eclipse-count-p1')).toContainText('1/3');
     await expect(page.getByTestId('accept-center-btn')).toBeVisible({ timeout: 10_000 });
     await page.screenshot({ path: path.join(SHOT_DIR, 'mvp-02-after-eclipse-trophy-and-reading.png'), fullPage: true });
   });
 
-  test('Scenario C (Contested Major on mvp-e2e-46): non-matching J♥ arrival resolves via Parallel LIFO contention with zero overflow into Event/Center', async ({
+  test('Scenario C (Contested Major on v3-e2e-3): non-matching Q♦ arrival resolves via Parallel LIFO contention with zero overflow into Event/Center', async ({
     page
   }) => {
     await page.goto('/');
 
     const seedInput = page.locator('input[placeholder="custom seed"]');
-    await seedInput.fill('mvp-e2e-46');
+    await seedInput.fill('v3-e2e-3');
     await page.getByRole('button', { name: 'New Game' }).click();
 
-    // Turn 1: K♠ starts in Parallel, J♥ is #1 Next Upcoming in Deck of Days
+    // Turn 1: K♠ starts in Parallel, Q♦ is #1 Next Upcoming in Deck of Days; burning Event with 3♣ draws Q♦ -> LIFO bounces Q♦ to Veil!
     await expect(page.getByTestId('board-slot-parallel')).toContainText('K♠');
-    await page.getByTestId('proceed-to-reading-btn').click();
-    await expect(page.getByTestId('accept-center-btn')).toBeVisible({ timeout: 10_000 });
-    await page.getByTestId('accept-center-btn').click();
-    await page.getByTestId('resolve-event-btn').click();
-    await page.getByTestId('end-turn-btn').click();
+    await page.locator('.hand-cards-grid .card-chip', { hasText: '3♣' }).click();
+    await page.getByTestId('board-slot-event').click();
+    await page.getByTestId('confirm-prep-elemental-btn').click();
 
-    // Turn 2: K♠ awakens (Active), J♥ arrives -> LIFO sends J♥ to Veil, K♠ remains Active in Parallel!
-    await expect(page.getByTestId('advise-good-btn')).toBeVisible({ timeout: 12_000 });
+    await expect(page.getByTestId('accept-center-btn')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('board-slot-parallel')).toContainText('K♠');
-    await expect(page.getByTestId('board-slot-parallel')).toContainText('Active');
     await page.getByTestId('veil-zone').click();
-    await expect(page.getByTestId('veil-browser')).toContainText('J♥');
+    await expect(page.getByTestId('veil-browser')).toContainText('Q♦');
   });
 
   test('Scenarios A, D & E (Full Multi-Round Human vs Bot: Earn & Spend Free Bonus with Clear Guidance, Round-2 Trading Market Exchange, and Legal Endgame)', async ({
@@ -85,7 +81,7 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
     await page.goto('/');
 
     const seedInput = page.locator('input[placeholder="custom seed"]');
-    await seedInput.fill('v2-e2e-11');
+    await seedInput.fill('v3-e2e-9');
     await page.getByRole('button', { name: 'New Game' }).click();
 
     // Round 1 Turn 1: Human skips Prep, pursues Treasure, finishes Turn 1
@@ -93,6 +89,9 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
     await expect(page.getByTestId('accept-center-btn')).toBeVisible({ timeout: 10_000 });
     await page.getByTestId('accept-center-btn').click();
     await page.getByTestId('resolve-event-btn').click();
+    while (await page.getByTestId('acknowledge-eclipse-btn').isVisible().catch(() => false)) {
+      await page.getByTestId('acknowledge-eclipse-btn').click();
+    }
     await page.getByTestId('end-turn-btn').click();
 
     // Round 1 Turn 2: Human advises BAD -> Bot follows & discards -> grants Human a Free Reader Bonus!
@@ -132,9 +131,8 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
       if (await page.getByTestId('proceed-to-reading-btn').isVisible().catch(() => false)) {
         await page.getByTestId('proceed-to-reading-btn').click();
       }
-      if (await page.getByTestId('accept-center-btn').isVisible({ timeout: 10_000 }).catch(() => false)) {
-        await page.getByTestId('accept-center-btn').click();
-      }
+      await expect(page.getByTestId('accept-center-btn')).toBeVisible({ timeout: 10_000 });
+      await page.getByTestId('accept-center-btn').click();
       const resolveBtn = page.getByTestId('resolve-event-btn');
       if (await resolveBtn.isVisible().catch(() => false)) {
         if (await resolveBtn.isEnabled()) {
@@ -232,6 +230,9 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
     } else {
       await page.getByTestId('abandon-center-btn').click();
     }
+    while (await page.getByTestId('acknowledge-eclipse-btn').isVisible().catch(() => false)) {
+      await page.getByTestId('acknowledge-eclipse-btn').click();
+    }
     await expect(page.getByTestId('end-turn-btn')).toBeVisible({ timeout: 12_000 });
     await page.getByTestId('end-turn-btn').click();
 
@@ -242,6 +243,9 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
 
     const rewardPanel = page.getByTestId('reader-event-reward-panel');
     await expect(rewardPanel).toBeVisible({ timeout: 12_000 });
+    while (await page.getByTestId('acknowledge-eclipse-btn').isVisible().catch(() => false)) {
+      await page.getByTestId('acknowledge-eclipse-btn').click();
+    }
     await page.screenshot({ path: path.join(SHOT_DIR, 'mvp-06-reader-event-reward.png'), fullPage: true });
 
     // Human holds >= 3 cards -> select 1 hand card to exchange (or take freely if <3)

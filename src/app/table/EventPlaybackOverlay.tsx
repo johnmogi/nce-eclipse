@@ -9,7 +9,23 @@ export interface EclipsePresentationItem {
   readonly eclipseCount: number;
   readonly requiredEclipses: number;
   readonly disposition: string;
+  readonly triggerLabel: string;
   readonly summary: string;
+}
+
+function formatEclipseTrigger(source: string): string {
+  if (source.includes('DiscardCenter')) return 'Triggered while drawing your Reject & Redraw replacement card';
+  if (source.includes('ClaimAbandonedCard')) return 'Triggered while refilling Center after taking an abandoned card';
+  if (source.includes('ResolveEvent') || source.includes('PursueCenter'))
+    return 'Triggered while sliding a new card onto the Board after your claim';
+  if (source.includes('ResolveReaderEventReward'))
+    return 'Triggered while refilling Event after Reader Reward';
+  if (source.includes('AbandonCenter')) return 'Triggered while refilling Event after abandoning Center';
+  if (source.includes('UseElementalEffect') || source.includes('UseReaderBonus') || source.includes('CommitEarthReorder'))
+    return 'Triggered by your Elemental action';
+  if (source.includes('turn-refill') || source.includes('turn-setup'))
+    return 'Triggered while setting up the Board';
+  return 'Triggered on Board Court arrival';
 }
 
 export function extractEclipsePresentation(
@@ -38,6 +54,7 @@ export function extractEclipsePresentation(
     eclipseCount: typeof payload.eclipseCount === 'number' ? payload.eclipseCount : 1,
     requiredEclipses: typeof payload.requiredEclipses === 'number' ? payload.requiredEclipses : 3,
     disposition: typeof payload.disposition === 'string' ? payload.disposition : 'both_to_veil',
+    triggerLabel: formatEclipseTrigger(event.source),
     summary: event.summary
   };
 }
@@ -100,6 +117,9 @@ export function EventPlaybackOverlay({
         </div>
 
         <div className="eclipse-banner-title">☀ ECLIPSE FORMED — {eclipse.actorName}</div>
+        <div className="brand-sub" style={{ textAlign: 'center', marginTop: -4 }}>
+          {eclipse.triggerLabel}
+        </div>
 
         <div className="eclipse-metrics-row">
           <div className="eclipse-metric">

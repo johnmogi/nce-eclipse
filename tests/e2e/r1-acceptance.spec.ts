@@ -23,9 +23,9 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
     await expect(page.getByTestId('veil-zone')).toContainText('0 cards');
     await expect(page.getByText('Your hand (3/5)')).toBeVisible();
 
-    // Load deterministic v2.0.0 seed v2-e2e-11 (Event 9♦ Treasure, P1 hand 6♥/4♠/8♦, clean Turns 1-3 with Reader Bonus)
+    // Load deterministic v2.0.0 seed v3-e2e-9 (Event 9♦ Treasure, P1 holds 4♠ Air, opposite-color Earth vs Air)
     const seedInput = page.locator('input[placeholder="custom seed"]');
-    await seedInput.fill('v2-e2e-11');
+    await seedInput.fill('v3-e2e-9');
     await page.getByRole('button', { name: 'New Game' }).click();
 
     await expect(page.getByText('Round 1 · Turn 1')).toBeVisible();
@@ -106,7 +106,7 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
     await page.goto('/');
 
     const seedInput = page.locator('input[placeholder="custom seed"]');
-    await seedInput.fill('v2-e2e-2');
+    await seedInput.fill('v3-e2e-30');
     await page.getByRole('button', { name: 'New Game' }).click();
 
     await expect(page.getByText('Round 1 · Turn 1')).toBeVisible();
@@ -135,12 +135,12 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
   }) => {
     await page.goto('/');
 
-    // Start deterministic eclipse-me-001 (v2.0.0) and verify initial hand (8♦, 8♣, 2♦)
+    // Start deterministic eclipse-me-001 (v2.0.0 opposite-color Air vs Water) and verify initial hand (7♦, 9♥, 7♥)
     const seedInput = page.locator('input[placeholder="custom seed"]');
     await expect(seedInput).toHaveValue('eclipse-me-001');
-    await expect(page.locator('.hand-cards-grid')).toContainText('8♦');
-    await expect(page.locator('.hand-cards-grid')).toContainText('8♣');
-    await expect(page.locator('.hand-cards-grid')).toContainText('2♦');
+    await expect(page.locator('.hand-cards-grid')).toContainText('7♦');
+    await expect(page.locator('.hand-cards-grid')).toContainText('9♥');
+    await expect(page.locator('.hand-cards-grid')).toContainText('7♥');
     await expect(page.getByTestId('veil-zone')).toContainText('0 cards');
 
     // Play 1 step (Proceed to Reading -> Bot advises) and click explicit Save
@@ -175,14 +175,14 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
     await expect(seedInput).toHaveValue('eclipse-me-001');
     await expect(page.getByTestId('accept-center-btn')).toBeVisible();
 
-    // Open Tools drawer & click ↺ Replay Seed -> reproduces exact identical Turn 1 initial state (8♦, 8♣, 2♦, Veil 0)!
+    // Open Tools drawer & click ↺ Replay Seed -> reproduces exact identical Turn 1 initial state (7♦, 9♥, 7♥, Veil 0)!
     await page.getByTestId('tools-menu-btn').click();
     await page.getByTestId('replay-seed-btn').click();
     await expect(seedInput).toHaveValue('eclipse-me-001');
     await expect(page.getByTestId('proceed-to-reading-btn')).toBeVisible();
-    await expect(page.locator('.hand-cards-grid')).toContainText('8♦');
-    await expect(page.locator('.hand-cards-grid')).toContainText('8♣');
-    await expect(page.locator('.hand-cards-grid')).toContainText('2♦');
+    await expect(page.locator('.hand-cards-grid')).toContainText('7♦');
+    await expect(page.locator('.hand-cards-grid')).toContainText('9♥');
+    await expect(page.locator('.hand-cards-grid')).toContainText('7♥');
     await expect(page.getByTestId('veil-zone')).toContainText('0 cards');
   });
 
@@ -202,10 +202,10 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
     await expect(stepper.locator('.turn-step-pill.step-done', { hasText: 'Board Set' })).toBeVisible();
     await expect(stepper.locator('.turn-step-pill.step-current', { hasText: '1. Play Effect' })).toBeVisible();
 
-    // 2. Select 8♦ (Earth 3 VP) and target BOTH Board (Center + Parallel) AND Deck of Days (Immediate Future)
-    await page.locator('.hand-cards-grid .card-chip', { hasText: '8♦' }).click();
+    // 2. Select 7♦ (Earth 3 VP) and target BOTH Board (Event + Center, both Minor) AND Deck of Days (Immediate Future)
+    await page.locator('.hand-cards-grid .card-chip', { hasText: '7♦' }).click();
+    await page.locator('.board-slot-card', { hasText: 'Event' }).click();
     await page.locator('.board-slot-card', { hasText: 'Center' }).click();
-    await page.locator('.board-slot-card', { hasText: 'Parallel' }).click();
     await page.getByTestId('deck-of-days-zone').click();
 
     const peekBtn = page.getByTestId('start-earth-peek-btn');
@@ -215,8 +215,8 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
     // 3. Verify private Earth reorder view labels both Board slots and Next Upcoming (#1)
     const peekGrid = page.getByTestId('earth-peek-cards');
     await expect(peekGrid).toBeVisible();
+    await expect(peekGrid).toContainText('Board · EVENT');
     await expect(peekGrid).toContainText('Board · CENTER');
-    await expect(peekGrid).toContainText('Board · PARALLEL');
     await expect(peekGrid).toContainText('Next Upcoming (#1)');
 
     // Swap first card later, confirm deliberate order -> advances cleanly to Bot Reading!
@@ -239,12 +239,14 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
   }) => {
     await page.goto('/');
 
-    // Default seed eclipse-me-001 (v2.0.0): P1 holds 8♦, 8♣, 2♦; Turn 1 Center = 8♥, Event = 6♠ (Barrier), Days #1 = 4♥
-    await expect(page.locator('input[placeholder="custom seed"]')).toHaveValue('eclipse-me-001');
+    // Seed v3-e2e-11: P1 (Air) holds 9♣ (Fire), Event = 5♠ (Barrier), Days #1 = 7♥ (replacement Event)
+    const seedInput = page.locator('input[placeholder="custom seed"]');
+    await seedInput.fill('v3-e2e-11');
+    await page.getByRole('button', { name: 'New Game' }).click();
     await page.getByTestId('proceed-to-reading-btn').click();
     await expect(page.getByTestId('accept-center-btn')).toBeVisible({ timeout: 10_000 });
 
-    // Pursue -> Center (8♥) + Left Event (6♠ Barrier) flip face-up!
+    // Pursue -> Center + Left Event (5♠ Barrier) flip face-up!
     await page.getByTestId('accept-center-btn').click();
     await expect(page.getByTestId('revealed-hand-mode-bar')).toBeVisible();
     await expect(page.getByTestId('hand-mode-badge')).toContainText('PAY COST');
@@ -253,30 +255,32 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
     await page.getByTestId('mode-elemental-btn').click();
     await expect(page.getByTestId('hand-mode-badge')).toContainText('PLAY EFFECT');
 
-    // Activate 8♣ (Fire) on revealed Left Event (6♠) -> burns 6♠ and flips a real replacement Event (4♥)!
-    await page.locator('.hand-cards-grid .card-chip', { hasText: '8♣' }).click();
+    // Activate 9♣ (Fire) on revealed Left Event (5♠) -> burns 5♠ and flips a real replacement Event (7♥)!
+    await page.locator('.hand-cards-grid .card-chip', { hasText: '9♣' }).click();
     await page.locator('.board-slot-card', { hasText: 'Event' }).click();
     const confirmFire = page.getByTestId('confirm-revealed-elemental-btn');
     await expect(confirmFire).toBeEnabled();
     await confirmFire.click();
 
-    // Replacement Event flipped (not an automatic free claim), Veil now holds 4♣ + 2♠ (2 cards),
-    // and 1-ordinary-action-per-turn cap hides the Elemental Intervention toggle!
+    // Replacement Event flipped, Veil holds 9♣ + 5♠ (2 cards), and 1-ordinary-action-per-turn cap hides toggle!
     await expect(page.getByTestId('veil-zone')).toContainText('2 cards');
     await expect(page.getByTestId('resolve-event-btn')).toBeVisible();
     await expect(page.getByTestId('mode-elemental-btn')).toHaveCount(0);
   });
 
-  test('Walkthrough F (R1.1 AB-1 Abandonment & Bot Evaluation on eclipse-me-001): abandoning off-color 3♦ no longer loses Turn 2 Human Reading because Bot declines unhelpful card', async ({
+  test('Walkthrough F (R1.1 AB-1 Abandonment & Bot Evaluation): abandoning off-color replacement no longer loses Turn 2 Human Reading because Bot declines unhelpful card', async ({
     page
   }) => {
     await page.goto('/');
 
-    await expect(page.locator('input[placeholder="custom seed"]')).toHaveValue('eclipse-me-001');
+    // Seed v3-e2e-10: P1 (Earth) vs P2 (Air), Event = 6♣ Barrier, Reject replacement = 2♥ (off-color for Air Bot!)
+    const seedInput = page.locator('input[placeholder="custom seed"]');
+    await seedInput.fill('v3-e2e-10');
+    await page.getByRole('button', { name: 'New Game' }).click();
     await page.getByTestId('proceed-to-reading-btn').click();
     await expect(page.getByTestId('reject-center-btn')).toBeVisible({ timeout: 10_000 });
 
-    // Reject 9♣ -> replacement 3♦ (off-color for Fire Bot!) vs 2♠ Trial -> Abandon 3♦ -> Finish Turn 1
+    // Reject Center -> replacement 2♥ (off-color for Air Bot!) vs 6♣ Barrier -> Abandon 2♥ -> Finish Turn 1
     await page.getByTestId('reject-center-btn').click();
     await page.getByTestId('abandon-center-btn').click();
     await expect(page.getByTestId('end-turn-btn')).toBeVisible();

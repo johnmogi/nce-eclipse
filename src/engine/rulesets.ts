@@ -85,6 +85,7 @@ const BASE_E_DEFAULTS = {
   majorContentionEnabled: true,
   majorDefaultDeparture: 'lifo' as const,
   immediateBoardRefillOnClaim: true,
+  startingAceSelection: 'random_opposite_color' as const,
   eclipseCardDisposition: 'both_to_veil' as const,
   maxElementalActionsPerTurn: 1 as const,
   elementalNativePrimaryBonusVP: 0,

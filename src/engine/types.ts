@@ -103,6 +103,7 @@ export interface Ruleset {
   readonly includeCourts: boolean;
   readonly playerCount: number;
   readonly defaultStartingElements?: readonly Element[];
+  readonly startingAceSelection?: 'fixed' | 'random_distinct' | 'random_opposite_color';
   readonly startingHandSize: number;
   readonly maxHandSize: number;
   readonly unusedAcesInDeck: boolean;

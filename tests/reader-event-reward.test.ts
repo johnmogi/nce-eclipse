@@ -234,19 +234,30 @@ describe('Experimental Ruleset — Reader Event-Card Reward (Take <3 / Exchange 
     }
   });
 
-  it('7. Opposite-color 2P defaults (Air Black vs Water Red) on poker-proto-e-event-reward and masked-view chooseFairBotMarketOffer', () => {
-    const expState = createGame(eventRewardRuleset, 'opp-color-check');
-    expect(expState.players[0]!.primaryElement).toBe('air');
-    expect(expState.players[0]!.lineage.color).toBe('black');
-    expect(expState.players[1]!.primaryElement).toBe('water');
-    expect(expState.players[1]!.lineage.color).toBe('red');
+  it('7. Randomized opposite-color 2P Aces across all 4 suits (replay-deterministic) and masked-view chooseFairBotMarketOffer', () => {
+    const seenP1 = new Set<string>();
+    const seenP2 = new Set<string>();
+    for (let i = 1; i <= 30; i++) {
+      const s = createGame(eventRewardRuleset, `opp-color-check-${i}`);
+      expect(s.players[0]!.lineage.color).not.toBe(s.players[1]!.lineage.color);
+      seenP1.add(s.players[0]!.primaryElement);
+      seenP2.add(s.players[1]!.primaryElement);
+    }
+    // All 4 elements appear as starting Aces across seeds (no longer locked to Air vs Fire!)
+    expect(seenP1.size).toBe(4);
+    expect(seenP2.size).toBe(4);
 
-    // Standard Classic preset keeps legacy Air vs Fire untouched
-    const stdState = createGame(RULESET_PRESETS['poker-proto-e']!, 'opp-color-check');
-    expect(stdState.players[0]!.primaryElement).toBe('air');
-    expect(stdState.players[1]!.primaryElement).toBe('fire');
+    // Same seed reproduces identical Aces deterministically
+    const stdA = createGame(RULESET_PRESETS['poker-proto-e']!, 'opp-color-check-1');
+    const stdB = createGame(RULESET_PRESETS['poker-proto-e']!, 'opp-color-check-1');
+    expect(stdA.players[0]!.primaryElement).toBe(stdB.players[0]!.primaryElement);
+    expect(stdA.players[1]!.primaryElement).toBe(stdB.players[1]!.primaryElement);
+    expect(stdA.players[0]!.lineage.color).not.toBe(stdA.players[1]!.lineage.color);
 
     // Build a Market state where Bot (p2, Red Water) holds an off-color Black card (classic-air-05) useful to Human (p1, Black Air)
+    const expState = createGame(eventRewardRuleset, 'opp-color-market', {
+      startingElements: ['air', 'water']
+    });
     const baseMarketState = {
       ...expState,
       phase: 'AWAITING_MARKET' as const,

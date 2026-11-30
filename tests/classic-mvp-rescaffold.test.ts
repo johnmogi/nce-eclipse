@@ -507,7 +507,10 @@ describe('Classic MVP Re-Scaffold — Complete Court Lifecycle, Eclipse, Triangu
   });
 
   it('Scenario 10 (Strict Turn Sequence): TurnStarted -> Board Filled (3/3) -> Optional Elemental Prep BEFORE Reading on Turn 1 and Turn 2+', () => {
-    let s = createGame(classicMVP, 'v2-e2e-11');
+    // Use deterministic overrideDaysTop (Treasure Event) so Scenario 10 strictly tests TurnStarted -> Board Filled -> Prep!
+    let s = createGame(classicMVP, 'v2-e2e-11', {
+      overrideDaysTop: ['classic-earth-08', 'classic-air-05', 'classic-fire-05']
+    });
 
     // Turn 1: TurnStarted MUST precede Board population events, and all 3 Board slots MUST be filled BEFORE Elemental Prep!
     const t1TurnStartIdx = s.events.findIndex((e) => e.turn === 1 && e.type === 'TurnStarted');

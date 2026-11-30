@@ -46,9 +46,24 @@ export function createGame(
   const allCardIds = Object.keys(catalog).sort();
   let rngState = seedToUint32(`${ruleset.id}:${ruleset.version}:${seed}`);
 
-  const chosenElements: Element[] = options.startingElements
-    ? [...options.startingElements]
-    : [...(ruleset.defaultStartingElements ?? ELEMENTS).slice(0, ruleset.playerCount)];
+  let chosenElements: Element[];
+  if (options.startingElements) {
+    chosenElements = [...options.startingElements];
+  } else if (ruleset.startingAceSelection === 'random_opposite_color' && ruleset.playerCount === 2) {
+    const blackShuf = deterministicShuffle(['air', 'fire'] as const, rngState);
+    rngState = blackShuf.nextState;
+    const redShuf = deterministicShuffle(['water', 'earth'] as const, rngState);
+    rngState = redShuf.nextState;
+    const pairShuf = deterministicShuffle([blackShuf.shuffled[0]!, redShuf.shuffled[0]!], rngState);
+    rngState = pairShuf.nextState;
+    chosenElements = pairShuf.shuffled;
+  } else if (ruleset.startingAceSelection === 'random_distinct') {
+    const elShuf = deterministicShuffle(ELEMENTS, rngState);
+    rngState = elShuf.nextState;
+    chosenElements = elShuf.shuffled.slice(0, ruleset.playerCount);
+  } else {
+    chosenElements = [...(ruleset.defaultStartingElements ?? ELEMENTS).slice(0, ruleset.playerCount)];
+  }
 
   if (chosenElements.length !== ruleset.playerCount) {
     throw new Error(`startingElements length must equal ruleset.playerCount (${ruleset.playerCount})`);
