@@ -236,6 +236,9 @@ export function RulesView({
                 onChangeDraft({ elementalTiming: e.target.value as ElementalTimingPolicy })
               }
             >
+              <option value="after_reading_before_reveal">
+                After Reading, Before Reveal (Classic Default — RD-21)
+              </option>
               <option value="before_reading">Before Reading (Board Set → Elemental Prep)</option>
               <option value="after_encounter">After Encounter (Milestone D1 Baseline)</option>
             </select>

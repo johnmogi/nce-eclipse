@@ -49,7 +49,6 @@ describe('Classic Simplified v1.0 Candidate (poker-proto-e-simplified) & RD-19 W
       ]
     });
 
-    s = mustDispatch(s, { type: 'AdvanceToReading', playerId: 'p1' });
     s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'good' });
     s = mustDispatch(s, { type: 'PursueCenter', playerId: 'p1' });
 
@@ -71,7 +70,6 @@ describe('Classic Simplified v1.0 Candidate (poker-proto-e-simplified) & RD-19 W
         'classic-fire-05'
       ]
     });
-    sBar = mustDispatch(sBar, { type: 'AdvanceToReading', playerId: 'p1' });
     sBar = mustDispatch(sBar, { type: 'GiveReading', playerId: 'p2', advice: 'good' });
     sBar = mustDispatch(sBar, { type: 'PursueCenter', playerId: 'p1' });
     expect(sBar.phase).toBe('AWAITING_EVENT_RESOLUTION');
@@ -86,6 +84,7 @@ describe('Classic Simplified v1.0 Candidate (poker-proto-e-simplified) & RD-19 W
       overrideVeil: ['classic-air-queen'] // Q♠ in Veil
     });
 
+    s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'good' });
     const daysBefore = s.days.length;
     s = mustDispatch(s, {
       type: 'UseElementalEffect',
@@ -125,7 +124,6 @@ describe('Classic Simplified v1.0 Candidate (poker-proto-e-simplified) & RD-19 W
 
     expect(s.board.parallel).toEqual(['classic-air-prince', 'classic-fire-queen']);
 
-    s = mustDispatch(s, { type: 'AdvanceToReading', playerId: 'p1' });
     s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'bad' });
     s = mustDispatch(s, { type: 'DiscardCenter', playerId: 'p1' });
 
@@ -182,7 +180,6 @@ describe('Classic Simplified v1.0 Candidate (poker-proto-e-simplified) & RD-19 W
     expect(s.board.parallel).toEqual(['classic-fire-king']);
     expect(s.players[0]!.eclipseCount).toBe(0);
 
-    s = mustDispatch(s, { type: 'AdvanceToReading', playerId: 'p1' });
     s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'good' });
     s = mustDispatch(s, { type: 'PursueCenter', playerId: 'p1' });
 

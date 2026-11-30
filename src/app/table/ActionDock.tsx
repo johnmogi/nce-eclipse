@@ -494,60 +494,71 @@ export function ActionDock({
           </div>
         </div>
       ) : view.phase === 'AWAITING_READING_DECISION' && view.currentReading?.advice ? (
-        <div className="action-row">
-          <div>
-            <h2 className="decision-title">
-              {isHumanVsBot && view.currentReading.readerId !== humanPlayerId
-                ? 'Bot says: '
-                : `${view.currentReading.readerName} says: `}
-              <span
-                className={
-                  view.currentReading.advice === 'good' ? 'badge badge-ok' : 'badge badge-danger'
-                }
-              >
-                {view.currentReading.advice.toUpperCase()}
-              </span>
-            </h2>
-            <div className="brand-sub">
-              {view.ruleset.replaceCenterOnDiscard
-                ? 'Keep Center and flip the Board — or reject it to the Veil and draw a replacement.'
-                : 'Keep Center and flip the Board, or discard it to the Veil.'}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div className="action-row">
+            <div>
+              <h2 className="decision-title">
+                {isHumanVsBot && view.currentReading.readerId !== humanPlayerId
+                  ? 'Bot says: '
+                  : `${view.currentReading.readerName} says: `}
+                <span
+                  className={
+                    view.currentReading.advice === 'good' ? 'badge badge-ok' : 'badge badge-danger'
+                  }
+                >
+                  {view.currentReading.advice.toUpperCase()}
+                </span>
+              </h2>
+              <div className="brand-sub">
+                {view.ruleset.elementalTiming === 'after_reading_before_reveal' &&
+                view.ruleset.features.elementalEffects &&
+                !activePlayer.effectUsedThisTurn
+                  ? 'Keep & Flip, Reject & Redraw — or click a hand card to play an Elemental effect before reveal (altering Center bypasses the Reading).'
+                  : view.ruleset.replaceCenterOnDiscard
+                    ? 'Keep Center and flip the Board — or reject it to the Veil and draw a replacement.'
+                    : 'Keep Center and flip the Board, or discard it to the Veil.'}
+              </div>
             </div>
-          </div>
-          <div className="toolbar-group">
-            {canActAsActivePlayer ? (
-              <>
+            <div className="toolbar-group">
+              {canActAsActivePlayer ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    data-testid="accept-center-btn"
+                    onClick={() =>
+                      onSendCommand({ type: 'PursueCenter', playerId: view.activePlayerId })
+                    }
+                  >
+                    {view.ruleset.replaceCenterOnDiscard ? 'Keep & Flip' : 'Keep Center'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    data-testid="reject-center-btn"
+                    onClick={() =>
+                      onSendCommand({ type: 'DiscardCenter', playerId: view.activePlayerId })
+                    }
+                  >
+                    {view.ruleset.replaceCenterOnDiscard ? 'Reject & Redraw' : 'Discard'}
+                  </button>
+                </>
+              ) : controlMode === 'hotseat' ? (
                 <button
                   type="button"
                   className="btn btn-primary"
-                  data-testid="accept-center-btn"
-                  onClick={() =>
-                    onSendCommand({ type: 'PursueCenter', playerId: view.activePlayerId })
-                  }
+                  onClick={() => onSwitchViewer({ role: 'player', playerId: view.activePlayerId })}
                 >
-                  {view.ruleset.replaceCenterOnDiscard ? 'Keep & Flip' : 'Keep Center'}
+                  Hand Back to {activePlayer.name}
                 </button>
-                <button
-                  type="button"
-                  className="btn"
-                  data-testid="reject-center-btn"
-                  onClick={() =>
-                    onSendCommand({ type: 'DiscardCenter', playerId: view.activePlayerId })
-                  }
-                >
-                  {view.ruleset.replaceCenterOnDiscard ? 'Reject & Redraw' : 'Discard'}
-                </button>
-              </>
-            ) : controlMode === 'hotseat' ? (
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => onSwitchViewer({ role: 'player', playerId: view.activePlayerId })}
-              >
-                Hand Back to {activePlayer.name}
-              </button>
-            ) : null}
+              ) : null}
+            </div>
           </div>
+
+          {canActAsActivePlayer &&
+            activeElement &&
+            elementalSelection.sourceKind === 'hand' &&
+            renderElementalConfirmControls('confirm-reading-elemental-btn')}
         </div>
       ) : view.phase === 'AWAITING_EVENT_RESOLUTION' && liveReconciliation ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

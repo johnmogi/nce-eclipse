@@ -537,6 +537,63 @@ export function chooseFairBotCommand(
   }
 
   if (view.phase === 'AWAITING_READING_DECISION' && view.currentReading?.advice) {
+    // Under RD-21 Reading-first timing, Bot can optionally spend a Free Reader Bonus or expendable
+    // elemental card after Reading (before reveal), matching its previous pre-reading elemental behavior.
+    if (
+      view.ruleset.features.elementalEffects &&
+      view.ruleset.elementalTiming === 'after_reading_before_reveal' &&
+      policy !== 'always-claim'
+    ) {
+      const availableBonuses = bot.pendingReaderBonuses.filter(
+        (b) => b.status === 'available' && b.earnedOnTurn < view.turn && Boolean(b.sourceElement)
+      );
+      if (
+        availableBonuses.length > 0 &&
+        (!view.ruleset.readerBonusConsumesTurnAction || !bot.effectUsedThisTurn)
+      ) {
+        for (const bonus of availableBonuses) {
+          const payload = buildFairElementalPayload(view, bot, bonus.sourceElement!, 1, null);
+          if (payload) {
+            return {
+              type: 'UseReaderBonus',
+              playerId: botPlayerId,
+              bonusId: bonus.id,
+              ...payload
+            };
+          }
+        }
+      }
+      const handCards = bot.hand ?? [];
+      if (!bot.effectUsedThisTurn && handCards.length >= 2) {
+        const candidates = [...handCards]
+          .filter((c) => Boolean(c.element))
+          .sort((a, b) => {
+            const keepA = cardMatchesFutureLineage(bot, a, view.ruleset) ? 1 : 0;
+            const keepB = cardMatchesFutureLineage(bot, b, view.ruleset) ? 1 : 0;
+            if (keepA !== keepB) return keepA - keepB;
+            return a.vp - b.vp || a.id.localeCompare(b.id);
+          });
+        for (const card of candidates) {
+          const keep = cardMatchesFutureLineage(bot, card, view.ruleset);
+          if (keep && handCards.length < view.ruleset.maxHandSize) continue;
+          const el = card.element!;
+          const nativeBonus =
+            el === bot.primaryElement ? view.ruleset.elementalNativePrimaryBonusVP : 0;
+          const strength = Math.max(1, Math.min(view.ruleset.maxEffectiveVP, card.vp + nativeBonus));
+          const payload = buildFairElementalPayload(view, bot, el, strength, card.id);
+          if (payload) {
+            return {
+              type: 'UseElementalEffect',
+              playerId: botPlayerId,
+              element: el,
+              sourceCardId: card.id,
+              ...payload
+            };
+          }
+        }
+      }
+    }
+
     const advice = view.currentReading.advice;
     const hints = view.currentReading.hints;
 

@@ -139,6 +139,9 @@ export function App() {
   );
 
   const [liveState, setLiveState] = useState<GameState>(initialBoot.state);
+  const [bootCommandCount, setBootCommandCount] = useState<number>(
+    initialBoot.state.commandHistory.length
+  );
   const [lastBotSummary, setLastBotSummary] = useState<string | null>(initialBoot.initialBotNote);
   const [viewer, setViewer] = useState<Viewer>({ role: 'player', playerId: HUMAN_PLAYER_ID });
   const [timelineStep, setTimelineStep] = useState<number | null>(null);
@@ -218,11 +221,11 @@ export function App() {
     };
   }, []);
 
-  // Auto-save ONLY under this game's own unique sessionId AND ONLY once at least 1 move is played.
+  // Auto-save ONLY under this game's own unique sessionId AND ONLY once at least 1 post-boot move is played.
   // Clicking New Game or loading Turn 1 NEVER overwrites any existing saved session!
   useEffect(() => {
     if (!hydratedRef.current) return;
-    if (liveState.commandHistory.length === 0) return;
+    if (liveState.commandHistory.length <= bootCommandCount) return;
     const record: PersistedSession = {
       id: currentSessionId,
       label: `${liveState.seed} · R${liveState.round} T${liveState.turn}`,
@@ -534,6 +537,7 @@ export function App() {
       setDraftSeedInput(nextSeed);
       setRulesDraft(rulesetToDraft(nextRuleset));
       setLiveState(rep.finalState);
+      setBootCommandCount(0);
       setLastBotSummary(null);
       if (options.startAtStepZero) {
         setTimelineStep(0);
@@ -557,6 +561,7 @@ export function App() {
     setDraftSeedInput(nextSeed);
     setRulesDraft(rulesetToDraft(nextRuleset));
     setLiveState(boot.state);
+    setBootCommandCount(boot.state.commandHistory.length);
     setLastBotSummary(boot.initialBotNote);
     if (modeToUse === 'human-vs-bot') {
       setViewer({ role: 'player', playerId: HUMAN_PLAYER_ID });
@@ -1061,7 +1066,7 @@ export function App() {
       )}
 
       {!resumeBannerDismissed &&
-        liveState.commandHistory.length === 0 &&
+        liveState.commandHistory.length <= bootCommandCount &&
         savedSessions.length > 0 && (
           <div
             className="banner-ok"

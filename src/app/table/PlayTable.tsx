@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  canActivateHandElementalInPhase,
   canSpendReaderBonusInPhase,
   type BoardTargetSlot,
   type Command,
   type Element,
+  type ElementalTimingPolicy,
   type GamePhase,
   type ProjectedGameView,
   type ProjectedPlayerView,
@@ -43,6 +45,14 @@ const ELEMENT_BADGE_LABEL: Record<Element, string> = {
   earth: '🪨 Earth · Reorder'
 };
 
+const TURN_STEPS_READING_FIRST = [
+  { id: 'turn-start', label: 'Turn Start' },
+  { id: 'board-set', label: 'Board Set' },
+  { id: 'reading', label: '1. Reading' },
+  { id: 'encounter', label: '2. Flip & Resolve' },
+  { id: 'end', label: '3. End Turn' }
+] as const;
+
 const TURN_STEPS_PRE = [
   { id: 'turn-start', label: 'Turn Start' },
   { id: 'board-set', label: 'Board Set' },
@@ -59,8 +69,27 @@ const TURN_STEPS_POST = [
   { id: 'end', label: '4. End Turn' }
 ] as const;
 
-function getTurnProgressIndex(phase: GamePhase, preReading: boolean): number {
-  if (preReading) {
+function getTurnProgressIndex(phase: GamePhase, timing: ElementalTimingPolicy): number {
+  if (timing === 'after_reading_before_reveal') {
+    switch (phase) {
+      case 'AWAITING_ABANDONED_CHOICE':
+      case 'AWAITING_READING':
+      case 'AWAITING_READING_DECISION':
+      case 'AWAITING_EARTH_REORDER':
+        return 2;
+      case 'AWAITING_EVENT_RESOLUTION':
+      case 'AWAITING_READER_EVENT_REWARD':
+      case 'AWAITING_CENTER_DECISION':
+      case 'AWAITING_HAND_DISCARD':
+        return 3;
+      case 'READY_TO_END_TURN':
+      case 'GAME_OVER':
+        return 4;
+      default:
+        return 0;
+    }
+  }
+  if (timing === 'before_reading') {
     switch (phase) {
       case 'AWAITING_ELEMENTAL_ACTION':
       case 'AWAITING_EARTH_REORDER':
@@ -192,7 +221,10 @@ export function PlayTable({
   const isHumanVsBot = controlMode === 'human-vs-bot';
   const isElementalWindow =
     !isPresenting &&
-    view.phase === 'AWAITING_ELEMENTAL_ACTION' &&
+    view.ruleset.features.elementalEffects &&
+    (view.phase === 'AWAITING_ELEMENTAL_ACTION' ||
+      (view.phase === 'AWAITING_READING_DECISION' &&
+        canActivateHandElementalInPhase(view.phase, view.ruleset))) &&
     canActAsActivePlayer &&
     !isBotActing;
   const isBonusWindow =
@@ -290,9 +322,13 @@ export function PlayTable({
     !focusedPlayer.effectUsedThisTurn &&
     focusedHandHasCards;
 
-  const preReadingElemental = view.ruleset.elementalTiming === 'before_reading';
-  const turnSteps = preReadingElemental ? TURN_STEPS_PRE : TURN_STEPS_POST;
-  const progressIndex = getTurnProgressIndex(view.phase, preReadingElemental);
+  const turnSteps =
+    view.ruleset.elementalTiming === 'after_reading_before_reveal'
+      ? TURN_STEPS_READING_FIRST
+      : view.ruleset.elementalTiming === 'before_reading'
+        ? TURN_STEPS_PRE
+        : TURN_STEPS_POST;
+  const progressIndex = getTurnProgressIndex(view.phase, view.ruleset.elementalTiming);
   const activeElement = elementalCtx.activeElement;
 
   const recentNoticeEvent = useMemo(() => {

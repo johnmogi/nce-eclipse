@@ -291,6 +291,17 @@ export function chooseNextCommand(state: GameState, policy: AgentPolicyId): Comm
   }
 
   if (state.phase === 'AWAITING_READING_DECISION' && state.currentReading?.advice) {
+    if (
+      state.ruleset.features.elementalEffects &&
+      state.ruleset.elementalTiming === 'after_reading_before_reveal' &&
+      policy !== 'always-claim'
+    ) {
+      const elCmd = chooseElementalAction(state, player);
+      if (elCmd.type === 'UseElementalEffect' || elCmd.type === 'UseReaderBonus') {
+        return elCmd;
+      }
+    }
+
     const advice = state.currentReading.advice;
     const hints = state.currentReading.hints;
 

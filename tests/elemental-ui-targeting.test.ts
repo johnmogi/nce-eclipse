@@ -209,6 +209,7 @@ describe('Milestone D1.1 — Direct Card-to-Zone Elemental UI Targeting', () => 
 
   it('Milestone E pre-reading Water Reader Bonus activates cleanly even when active player hand is empty (0 cards)', () => {
     const me = cloneRulesetWithOverrides(RULESET_PRESETS['poker-proto-e']!, {
+      elementalTiming: 'before_reading',
       waterResurfaceDestination: 'top'
     });
     let s = createGame(me, 'me-empty-hand-water-bonus', {

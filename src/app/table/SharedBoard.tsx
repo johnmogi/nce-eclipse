@@ -109,7 +109,9 @@ export function SharedBoard({
       <div className="table-zone table-zone-board">
         <div className="shared-board-header">
           <div className="table-zone-title">SHARED BOARD</div>
-          {view.phase === 'AWAITING_ELEMENTAL_ACTION' && (
+          {(view.phase === 'AWAITING_ELEMENTAL_ACTION' ||
+            (view.phase === 'AWAITING_READING_DECISION' &&
+              view.ruleset.elementalTiming === 'after_reading_before_reveal')) && (
             <span className="badge badge-ok" data-testid="board-filled-badge">
               ✓{' '}
               {view.board.event.length +

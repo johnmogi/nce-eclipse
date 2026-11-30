@@ -29,10 +29,10 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
     await expect(page.getByTestId('immediate-future-card-1')).toContainText('Major back');
     await page.getByRole('button', { name: 'Close Browser' }).click();
 
-    // Activate 9♣ (Fire) on Board Event -> burns Event -> draws Q♣ -> Q♣ meets Q♦ in Parallel -> ECLIPSE!
+    // Activate 9♣ (Fire) on Board Event right after Reading -> burns Event -> draws Q♣ -> Q♣ meets Q♦ in Parallel -> ECLIPSE!
     await page.locator('.hand-cards-grid .card-chip', { hasText: '9♣' }).click();
     await page.getByTestId('board-slot-event').click();
-    await page.getByTestId('confirm-prep-elemental-btn').click();
+    await page.getByTestId('confirm-reading-elemental-btn').click();
 
     // Verify the Eclipse Resolution Spotlight pauses clearly showing both Courts + structured trigger context + permanent +2 VP + 1/3 Eclipses!
     // Behind the overlay, Parallel STILL visibly shows BOTH Q♦ and Q♣ paired together before Veil departure!
@@ -70,7 +70,7 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
     await expect(page.getByTestId('board-slot-parallel')).toContainText('K♠');
     await page.locator('.hand-cards-grid .card-chip', { hasText: '3♣' }).click();
     await page.getByTestId('board-slot-event').click();
-    await page.getByTestId('confirm-prep-elemental-btn').click();
+    await page.getByTestId('confirm-reading-elemental-btn').click();
 
     await expect(page.getByTestId('accept-center-btn')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('board-slot-parallel')).toContainText('K♠');
@@ -88,9 +88,7 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
     await seedInput.fill('v3-e2e-9');
     await page.getByRole('button', { name: 'New Game' }).click();
 
-    // Round 1 Turn 1: Human skips Prep, pursues Treasure, finishes Turn 1
-    // On v3-e2e-9, post-claim Board refill immediately draws a matching King -> Eclipse sequence pauses cleanly before End Turn!
-    await page.getByTestId('proceed-to-reading-btn').click();
+    // Round 1 Turn 1: Reading is ready immediately (RD-21)! Human pursues Treasure, acknowledges post-claim Eclipse, finishes Turn 1
     await expect(page.getByTestId('accept-center-btn')).toBeVisible({ timeout: 10_000 });
     await page.getByTestId('accept-center-btn').click();
     await page.getByTestId('resolve-event-btn').click();
@@ -220,8 +218,7 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
     await seedInput.fill('v2-e2e-11');
     await page.getByRole('button', { name: 'New Game' }).click();
 
-    // Turn 1: Human skips Prep, accepts Center, pays obstacle cost if needed (or abandons if unaffordable), finishes Turn 1
-    await page.getByTestId('proceed-to-reading-btn').click();
+    // Turn 1: Reading is ready immediately (RD-21)! Human accepts Center, pays obstacle cost if needed (or abandons if unaffordable), finishes Turn 1
     await expect(page.getByTestId('accept-center-btn')).toBeVisible({ timeout: 10_000 });
     await page.getByTestId('accept-center-btn').click();
     const resolveBtn = page.getByTestId('resolve-event-btn');
@@ -290,8 +287,7 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
     await expect(page.getByTestId('board-slot-parallel')).toContainText('Parallel (1/2)');
     await expect(page.getByText('Eclipse: 0/4').first()).toBeVisible();
 
-    // Advance straight to Reading -> Bot delivers advice -> Bot Recap strip appears cleanly
-    await page.getByTestId('proceed-to-reading-btn').click();
+    // Reading arrives immediately on Turn 1 (RD-21) -> Bot Recap strip & Keep/Flip are live immediately!
     await expect(page.getByTestId('accept-center-btn')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('bot-recap-strip')).toBeVisible();
     await page.screenshot({
@@ -324,7 +320,6 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
     await page.getByRole('button', { name: 'New Game' }).click();
 
     await expect(page.getByTestId('board-slot-parallel')).toContainText('Q♦');
-    await page.getByTestId('proceed-to-reading-btn').click();
     await expect(page.getByTestId('reject-center-btn')).toBeVisible({ timeout: 10_000 });
 
     // 3. Click Reject & Redraw -> sequential Eclipse presentation MUST pause BEFORE final replacement Center & Event reveal!

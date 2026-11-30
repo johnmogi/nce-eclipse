@@ -108,8 +108,32 @@ export function getLegalActionsForState(state: GameState, viewer: Viewer): Comma
   switch (state.phase) {
     case 'AWAITING_ABANDONED_CHOICE':
       return appendAnytimeReaderBonus(['ClaimAbandonedCard', 'DeclineAbandonedCard']);
-    case 'AWAITING_READING_DECISION':
-      return appendAnytimeReaderBonus(['PursueCenter', 'DiscardCenter']);
+    case 'AWAITING_READING_DECISION': {
+      const actions: Command['type'][] = ['PursueCenter', 'DiscardCenter'];
+      if (
+        activePlayer &&
+        state.ruleset.features.elementalEffects &&
+        canActivateHandElementalInPhase(state.phase, state.ruleset)
+      ) {
+        const boardOccupied =
+          state.board.event.length + state.board.center.length + state.board.parallel.length;
+        if (
+          hasRemainingHandElementalAction(activePlayer, state.ruleset) &&
+          activePlayer.hand.length > 0
+        ) {
+          actions.push('UseElementalEffect');
+          if (
+            (state.days.length >= 2 ||
+              boardOccupied >= 2 ||
+              (boardOccupied >= 1 && state.days.length >= 1)) &&
+            activePlayer.hand.some((id) => state.cards[id]?.element === 'earth')
+          ) {
+            actions.push('StartEarthPeek');
+          }
+        }
+      }
+      return appendAnytimeReaderBonus(actions);
+    }
     case 'AWAITING_EVENT_RESOLUTION': {
       const eventId = state.board.event[0];
       const eventCard = eventId ? state.cards[eventId] : undefined;

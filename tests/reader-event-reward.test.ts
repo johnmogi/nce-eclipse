@@ -38,7 +38,6 @@ describe('Experimental Ruleset — Reader Event-Card Reward (Take <3 / Exchange 
       ]
     });
 
-    s = mustDispatch(s, { type: 'AdvanceToReading', playerId: 'p1' });
     s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'good' });
     s = mustDispatch(s, { type: 'PursueCenter', playerId: 'p1' });
     s = mustDispatch(s, { type: 'ResolveEvent', playerId: 'p1', sacrificeCardIds: [] });
@@ -76,7 +75,6 @@ describe('Experimental Ruleset — Reader Event-Card Reward (Take <3 / Exchange 
       ]
     });
 
-    s = mustDispatch(s, { type: 'AdvanceToReading', playerId: 'p1' });
     s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'good' });
     s = mustDispatch(s, { type: 'PursueCenter', playerId: 'p1' });
     s = mustDispatch(s, { type: 'ResolveEvent', playerId: 'p1', sacrificeCardIds: [] });
@@ -121,7 +119,6 @@ describe('Experimental Ruleset — Reader Event-Card Reward (Take <3 / Exchange 
       ]
     });
 
-    s = mustDispatch(s, { type: 'AdvanceToReading', playerId: 'p1' });
     s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'bad' });
     s = mustDispatch(s, { type: 'DiscardCenter', playerId: 'p1' });
 
@@ -158,7 +155,8 @@ describe('Experimental Ruleset — Reader Event-Card Reward (Take <3 / Exchange 
       ]
     });
 
-    // Use Earth 8♦ to deliberately place K♠ into Event slot!
+    // Reading arrives first, then P1 uses Earth 8♦ to deliberately place K♠ into Event slot (Center untouched -> Reading stays live!)
+    s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'good' });
     s = mustDispatch(s, {
       type: 'StartEarthPeek',
       playerId: 'p1',
@@ -171,7 +169,6 @@ describe('Experimental Ruleset — Reader Event-Card Reward (Take <3 / Exchange 
       playerId: 'p1',
       newOrder: ['classic-air-king', 'classic-earth-07']
     });
-    s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'good' });
     s = mustDispatch(s, { type: 'PursueCenter', playerId: 'p1' });
     s = mustDispatch(s, { type: 'ResolveEvent', playerId: 'p1', sacrificeCardIds: [] });
 
@@ -195,7 +192,6 @@ describe('Experimental Ruleset — Reader Event-Card Reward (Take <3 / Exchange 
       overrideDaysTop: ['classic-air-08', 'classic-earth-06', 'classic-water-05']
     });
 
-    s = mustDispatch(s, { type: 'AdvanceToReading', playerId: 'p1' });
     s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'good' });
     s = mustDispatch(s, { type: 'PursueCenter', playerId: 'p1' });
     s = mustDispatch(s, { type: 'ResolveEvent', playerId: 'p1', sacrificeCardIds: [] });

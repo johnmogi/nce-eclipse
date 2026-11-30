@@ -187,6 +187,15 @@
 - **Configurability:** Exposed in the Rules tab (`Starting Aces Setup Policy`) and visibly badged on the Play Table header (`Aces: Random Opposite-Color` / `Random Distinct` / `Fixed`). Tutorials, legacy presets, and controlled simulation benchmarks can select `'fixed'` or pass explicit `options.startingElements` to `createGame()`.
 - **Creator Decision:** **`PROVISIONAL (configurable in Ruleset & Rules UI; active setup rule displayed on table)`**
 
+### `RD-21` — Reading-First Turn Entry & Elemental Reading Bypass (`after_reading_before_reveal`) `[AGREED — IMPLEMENTED]`
+- **Decision (`30 Nov 2026`):** Classic v2.0.0 presets default to `elementalTiming: 'after_reading_before_reveal'`, skipping the mandatory pre-reading `Get Reading →` pass gate so Turn 1 and every normal turn open straight into **Board Set → Reading (`GOOD / BAD`)**.
+- **Elemental Play Window:** Players may still use their 1 elemental hand action per turn **after hearing the Reading (before reveal)** OR **after the Board flips (`RD-18`)**.
+- **Strategic Reading Bypass Rule:**
+  - Playing an Elemental effect on **Event, Parallel, Days, or Veil** leaves the read Center untouched — the Reading remains live (`Keep & Flip` / `Reject & Redraw`, normal Reader reward).
+  - Playing Fire, Air, or Earth to **remove or replace Center** after Reading is a paid bypass: the Elemental hand card is consumed to the Veil, the Reading is cancelled (Reader receives no reward), Center is refilled from Days if removed, and **Center + Event flip immediately into `AWAITING_EVENT_RESOLUTION`** (no second Reading and no free `Reject & Redraw`).
+- **Configurability:** The earlier `before_reading` pre-reading Prep gate and `after_encounter` D1 baseline remain selectable in the Rules tab (`Elemental Action Timing`).
+- **Creator Decision:** **`AGREED & IMPLEMENTED (30 Nov 2026)`**
+
 ---
 
 ## Gate R5 Decisions — Future Sun/Moon Major Arcana (Deferred Until After R4)

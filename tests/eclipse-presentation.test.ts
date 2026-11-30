@@ -31,9 +31,7 @@ describe('Sequential Eclipse Tabletop Presentation & Structured Provenance', () 
       ]
     });
 
-    const step1 = dispatch(state0, { type: 'AdvanceToReading', playerId: 'p1' });
-    expect(step1.ok).toBe(true);
-    const step2 = dispatch(step1.state, { type: 'GiveReading', playerId: 'p2', advice: 'bad' });
+    const step2 = dispatch(state0, { type: 'GiveReading', playerId: 'p2', advice: 'bad' });
     expect(step2.ok).toBe(true);
 
     const prevState = step2.state;
@@ -155,9 +153,7 @@ describe('Sequential Eclipse Tabletop Presentation & Structured Provenance', () 
     //   2) Q♥ (matches Q♠ -> Eclipse #1! Parallel now has [K♦])
     //   3) K♠ (matches K♦ -> Eclipse #2! Parallel now empty)
     //   4) 7♣ (final replacement Center!)
-    const s1 = dispatch(state0, { type: 'AdvanceToReading', playerId: 'p1' });
-    expect(s1.ok).toBe(true);
-    const s2 = dispatch(s1.state, { type: 'GiveReading', playerId: 'p2', advice: 'bad' });
+    const s2 = dispatch(state0, { type: 'GiveReading', playerId: 'p2', advice: 'bad' });
     expect(s2.ok).toBe(true);
 
     const prevView = projectView(s2.state, { role: 'player', playerId: 'p1' });
@@ -198,11 +194,15 @@ describe('Sequential Eclipse Tabletop Presentation & Structured Provenance', () 
   it('3. Emits structured provenance for Elemental Action and Post-Claim Refill without string guessing', () => {
     const base = RULESET_PRESETS['poker-proto-e']!;
     const state0 = createGame(base, 'v3-e2e-151');
-    const fireCardId = state0.players[0]!.hand.find((id) => state0.cards[id]?.element === 'fire');
+    const afterRead = dispatch(state0, { type: 'GiveReading', playerId: 'p2', advice: 'bad' });
+    expect(afterRead.ok).toBe(true);
+    const fireCardId = afterRead.state.players[0]!.hand.find(
+      (id) => afterRead.state.cards[id]?.element === 'fire'
+    );
     expect(fireCardId).toBeDefined();
 
-    const prevView = projectView(state0, { role: 'player', playerId: 'p1' });
-    const res = dispatch(state0, {
+    const prevView = projectView(afterRead.state, { role: 'player', playerId: 'p1' });
+    const res = dispatch(afterRead.state, {
       type: 'UseElementalEffect',
       playerId: 'p1',
       element: 'fire',

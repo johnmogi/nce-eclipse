@@ -25,7 +25,10 @@ export type ReaderBonusPolicy =
   | 'free_tier1_elemental_next_turn'
   | 'event_card_exchange'
   | 'event_card_threshold_only';
-export type ElementalTimingPolicy = 'after_encounter' | 'before_reading';
+export type ElementalTimingPolicy =
+  | 'after_encounter'
+  | 'before_reading'
+  | 'after_reading_before_reveal';
 export type ElementalActionsPerTurnPolicy = 1 | 2 | 3 | 'unlimited';
 export type AbandonedClaimPolicy = 'free_treasure_legacy' | 'free_no_prep';
 export type MajorDeparturePolicy = 'lifo' | 'fifo';
@@ -279,6 +282,7 @@ export type MajorContentionResumeContext =
   | 'populate_parallel'
   | 'discard_replacement'
   | 'revealed_event_replacement'
+  | 'reading_decision_refill'
   | 'post_encounter_refill';
 
 export interface PendingMajorContentionState {

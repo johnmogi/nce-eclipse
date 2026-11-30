@@ -59,6 +59,7 @@ import type {
   GameOutcome,
   GamePhase,
   GameState,
+  MajorContentionResumeContext,
   MajorPendingEntry,
   MarketState,
   PendingEarthReorderState,
@@ -382,7 +383,10 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
     return applyComboOutcomeIfAny(res, source);
   };
 
-  const populateEventSlotFromDays = (source: string): boolean => {
+  const populateEventSlotFromDays = (
+    source: string,
+    resumeContext: MajorContentionResumeContext = 'populate_event'
+  ): boolean => {
     if (
       !state.ruleset.features.barriersAndTrials ||
       boardEvent.length > 0 ||
@@ -392,7 +396,7 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
       return false;
     }
     const mctx = makeMajorBoardCtx();
-    const drawEv = drawNextMinorRoutingMajors(mctx, 'event', source, 'populate_event');
+    const drawEv = drawNextMinorRoutingMajors(mctx, 'event', source, resumeContext);
     syncFromMajorBoardCtx(mctx);
     if (applyComboOutcomeIfAny(drawEv.outcome, source)) {
       return true;
@@ -435,7 +439,10 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
     return false;
   };
 
-  const populateParallelSlotFromDays = (source: string): boolean => {
+  const populateParallelSlotFromDays = (
+    source: string,
+    resumeContext: MajorContentionResumeContext = 'populate_parallel'
+  ): boolean => {
     if (
       state.ruleset.emptyChamberMode ||
       boardParallel.length > 0 ||
@@ -448,7 +455,7 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
     const rightCard = state.cards[rightId]!;
     if (state.ruleset.features.majors && isMajorCard(rightCard)) {
       const mctx = makeMajorBoardCtx();
-      const arrival = resolveMajorArrival(mctx, rightId, source, 'populate_parallel');
+      const arrival = resolveMajorArrival(mctx, rightId, source, resumeContext);
       syncFromMajorBoardCtx(mctx);
       if (arrival.status === 'game_over') {
         return applyComboOutcomeIfAny(arrival.outcome, source);
@@ -1096,6 +1103,132 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
       }
     }
     return true;
+  };
+
+  /**
+   * RD-21 Reading-First Elemental Play & Strategic Reading Bypass:
+   * - If the elemental action only touched Event/Parallel/Days/Veil (Center unchanged):
+   *   refill any vacated Event/Parallel face-down and preserve the live Reading cleanly.
+   * - If the elemental action removed or replaced Center (Reading Bypass):
+   *   cancel the Reading (Reader reward withheld), refill Event/Center if removed, and
+   *   immediately flip Center + Left Event into AWAITING_EVENT_RESOLUTION (no second
+   *   Reading and no free Reject & Redraw).
+   */
+  const reconcilePostReadingDecisionMutation = (
+    sourceName: string,
+    prevCenterId: string | null
+  ): void => {
+    phase = 'AWAITING_READING_DECISION';
+
+    const centerWasRemoved = boardCenter.length === 0;
+    const centerWasChanged =
+      centerWasRemoved || (prevCenterId !== null && boardCenter[0] !== prevCenterId);
+
+    if (!centerWasChanged) {
+      // Reading remains completely intact; refill any burned/cleared concealed Event
+      if (populateEventSlotFromDays(sourceName, 'reading_decision_refill')) return;
+      return;
+    }
+
+    // Center was removed or swapped -> PAID READING BYPASS!
+    if (currentReading) {
+      const origCard = prevCenterId ? state.cards[prevCenterId] : undefined;
+      if (origCard) {
+        finalizeReadingReward({
+          reading: currentReading,
+          resolution: 'abandoned',
+          sourceCard: origCard,
+          activePlayerId: activePlayer.id,
+          players,
+          readingHistory,
+          newEvents,
+          turn,
+          round,
+          phase,
+          ruleset: state.ruleset,
+          nextSeq,
+          overrideWithheldReason: centerWasRemoved
+            ? 'center_removed_by_elemental'
+            : 'center_altered_by_elemental'
+        });
+      }
+      currentReading = null;
+    }
+
+    if (populateEventSlotFromDays(sourceName, 'discard_replacement')) return;
+
+    if (boardCenter.length === 0) {
+      if (days.length > 0) {
+        const mctx = makeMajorBoardCtx();
+        const drawRep = drawNextMinorRoutingMajors(
+          mctx,
+          'center',
+          `${sourceName}-bypass-center`,
+          'discard_replacement'
+        );
+        syncFromMajorBoardCtx(mctx);
+        if (applyComboOutcomeIfAny(drawRep.outcome, `${sourceName}-bypass-center`)) return;
+        if (drawRep.pendingContention) {
+          pendingMajorContention = drawRep.pendingContention;
+          phase = 'AWAITING_MAJOR_CONTENTION';
+          return;
+        }
+        if (drawRep.minorCardId) {
+          const repId = drawRep.minorCardId;
+          const repCard = state.cards[repId]!;
+          boardCenter.push(repId);
+          newEvents.push(
+            makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
+              actor: activePlayer.id,
+              type: 'CardMoved',
+              affectedCardIds: [repId],
+              source: sourceName,
+              reason: 'replacement-after-reading-bypass',
+              visibility: 'public',
+              summary: `${activePlayer.name} bypassed the Reading — drew and flipped replacement Center card: ${repCard.label} (${repCard.vp} VP).`,
+              payload: { from: 'days', to: 'center', replacement: true, readingBypass: true }
+            })
+          );
+        }
+      }
+      if (boardCenter.length === 0) {
+        phase = resolvePostEncounterPhase();
+        return;
+      }
+    }
+
+    // Immediately flip Center + Left Event (no second Reading, no free Reject & Redraw)
+    centerRevealed = true;
+    const ctrCard = state.cards[boardCenter[0]!]!;
+    if (state.ruleset.features.barriersAndTrials && boardEvent.length > 0) {
+      const eventId = boardEvent[0]!;
+      const eventCard = state.cards[eventId]!;
+      eventRevealed = true;
+      const reality = eventCardToReality(eventCard);
+      phase = 'AWAITING_EVENT_RESOLUTION';
+      newEvents.push(
+        makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
+          actor: 'system',
+          type: 'EventRevealed',
+          affectedCardIds: [eventId],
+          source: sourceName,
+          reason: `left-event-${reality}`,
+          visibility: 'public',
+          summary: `Reading bypassed (${ctrCard.shortLabel} flipped) — Left Event revealed: ${eventCard.label} (${eventCard.vp} VP) → ${reality.toUpperCase()}!`,
+          payload: {
+            eventCardId: eventId,
+            eventVP: eventCard.vp,
+            eventElement: eventCard.element ?? null,
+            reality,
+            readingBypass: true
+          }
+        })
+      );
+      tryAutoClaimTreasure(sourceName);
+    } else {
+      claimCenterAndEvolve(sourceName);
+      phase = resolvePostEncounterPhase();
+    }
   };
 
   /**
@@ -2340,6 +2473,8 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
       if (!runComboCheck('UseElementalEffect')) {
         if (state.phase === 'AWAITING_EVENT_RESOLUTION') {
           reconcilePostRevealedBoardMutation('UseElementalEffect', prevEventId, prevCenterId);
+        } else if (state.phase === 'AWAITING_READING_DECISION') {
+          reconcilePostReadingDecisionMutation('UseElementalEffect', prevCenterId);
         } else if (state.ruleset.elementalTiming === 'before_reading') {
           const currentActive = players[state.activePlayerIndex]!;
           const canContinuePrep = hasAnyLegalElementalAction({
@@ -2391,10 +2526,8 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
           } else {
             phase = resolvePostEncounterPhase();
           }
-        } else if (state.phase === 'AWAITING_READING_DECISION' && boardCenter.length === 0) {
-          // If the player burned/shuffled/repositioned the Center card mid-reading via Reader Bonus, refill or finish cleanly
-          currentReading = null;
-          enterReadingOrAbandonedPhase('UseReaderBonus');
+        } else if (state.phase === 'AWAITING_READING_DECISION') {
+          reconcilePostReadingDecisionMutation('UseReaderBonus', prevCenterId);
         } else if (state.phase === 'AWAITING_ABANDONED_CHOICE' && boardCenter.length === 0) {
           enterReadingOrAbandonedPhase('UseReaderBonus');
         }
@@ -2886,6 +3019,8 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
       if (!runComboCheck('CommitEarthReorder')) {
         if (returnPhase === 'AWAITING_EVENT_RESOLUTION') {
           reconcilePostRevealedBoardMutation('CommitEarthReorder', prevEventId, prevCenterId);
+        } else if (returnPhase === 'AWAITING_READING_DECISION') {
+          reconcilePostReadingDecisionMutation('CommitEarthReorder', prevCenterId);
         } else if (returnPhase === 'AWAITING_ELEMENTAL_ACTION') {
           if (state.ruleset.elementalTiming === 'before_reading') {
             const currentActive = players[state.activePlayerIndex]!;
@@ -3266,6 +3401,8 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
         }
       } else if (pending.resumeContext === 'revealed_event_replacement') {
         reconcilePostRevealedBoardMutation('ChooseMajorExit', null, boardCenter[0] ?? null);
+      } else if (pending.resumeContext === 'reading_decision_refill') {
+        reconcilePostReadingDecisionMutation('ChooseMajorExit', boardCenter[0] ?? null);
       } else if (pending.resumeContext === 'discard_replacement') {
         let replacementId: string | null = null;
         if (days.length > 0) {

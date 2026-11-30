@@ -44,7 +44,6 @@ describe('Classic MVP Re-Scaffold — Complete Court Lifecycle, Eclipse, Triangu
       ]
     });
 
-    s = mustDispatch(s, { type: 'AdvanceToReading', playerId: 'p1' });
     s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'bad' });
     s = mustDispatch(s, { type: 'DiscardCenter', playerId: 'p1' });
 
@@ -75,7 +74,6 @@ describe('Classic MVP Re-Scaffold — Complete Court Lifecycle, Eclipse, Triangu
     });
 
     expect(s.board.parallel).toEqual(['classic-earth-queen']);
-    s = mustDispatch(s, { type: 'AdvanceToReading', playerId: 'p1' });
     s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'good' });
     s = mustDispatch(s, { type: 'PursueCenter', playerId: 'p1' });
     s = mustDispatch(s, { type: 'ResolveEvent', playerId: 'p1', sacrificeCardIds: [] });
@@ -109,9 +107,11 @@ describe('Classic MVP Re-Scaffold — Complete Court Lifecycle, Eclipse, Triangu
     });
 
     expect(s.board.parallel).toEqual(['classic-air-prince']);
-    expect(s.phase).toBe('AWAITING_ELEMENTAL_ACTION');
+    expect(s.phase).toBe('AWAITING_READING');
+    s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'good' });
+    expect(s.phase).toBe('AWAITING_READING_DECISION');
 
-    // Player 1 burns Event (5♣) using 9♣ -> refills Event -> draws J♥ -> collides in Parallel with J♠ -> ECLIPSE!
+    // Player 1 burns Event (5♣) after Reading using 9♣ -> refills Event -> draws J♥ -> collides in Parallel with J♠ -> ECLIPSE!
     s = mustDispatch(s, {
       type: 'UseElementalEffect',
       playerId: 'p1',
@@ -129,7 +129,7 @@ describe('Classic MVP Re-Scaffold — Complete Court Lifecycle, Eclipse, Triangu
     expect(s.veil).toContain('classic-water-prince');
     expect(s.board.parallel).toEqual([]);
     expect(s.board.event).toEqual(['classic-earth-07']);
-    expect(s.phase).toBe('AWAITING_READING');
+    expect(s.phase).toBe('AWAITING_READING_DECISION');
     expect(s.events.some((e) => e.type === 'EclipseFormed' && e.payload?.residentCardId === 'classic-air-prince' && e.payload?.arrivingCardId === 'classic-water-prince')).toBe(true);
     expect(checkInvariants(s).ok).toBe(true);
   });
@@ -154,8 +154,7 @@ describe('Classic MVP Re-Scaffold — Complete Court Lifecycle, Eclipse, Triangu
 
     // Promote P1 to Rank 7 before ResolveEvent so immediate post-claim refill pauses for Rank-7 P1!
     const rank7P1State: GameState = (() => {
-      let cur = mustDispatch(s, { type: 'AdvanceToReading', playerId: 'p1' });
-      cur = mustDispatch(cur, { type: 'GiveReading', playerId: 'p2', advice: 'good' });
+      let cur = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'good' });
       cur = mustDispatch(cur, { type: 'PursueCenter', playerId: 'p1' });
       const fire7Idx = cur.days.indexOf('classic-fire-07');
       const daysWithout7 = cur.days.filter((id) => id !== 'classic-fire-07');
@@ -236,6 +235,9 @@ describe('Classic MVP Re-Scaffold — Complete Court Lifecycle, Eclipse, Triangu
       ]
     });
 
+    // Reading arrives first on Turn 1 -> Earth available directly in AWAITING_READING_DECISION!
+    s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'good' });
+
     // Guard check: attempting to place solo Court Q♠ into Center when Event is a Minor MUST be rejected!
     const badPeek = mustDispatch(s, {
       type: 'StartEarthPeek',
@@ -254,7 +256,7 @@ describe('Classic MVP Re-Scaffold — Complete Court Lifecycle, Eclipse, Triangu
       expect(rejectedCenter.error.code).toBe('COURT_CANNOT_OCCUPY_CENTER_WITHOUT_COMBO');
     }
 
-    // Step 1 (Turn 1): Deliberately anchor Q♠ into Event via Earth board_and_days!
+    // Step 1 (Turn 1): Deliberately anchor Q♠ into Event via Earth board_and_days! (Center untouched -> Reading stays live!)
     s = mustDispatch(s, {
       type: 'StartEarthPeek',
       playerId: 'p1',
@@ -272,13 +274,11 @@ describe('Classic MVP Re-Scaffold — Complete Court Lifecycle, Eclipse, Triangu
     expect(eventCardToReality(s.cards['classic-air-queen']!)).toBe('major_resonance');
 
     // Finish Turn 1 (claims 7♣ under Major Resonance; Q♠ stays anchored in Event!)
-    s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'good' });
     s = mustDispatch(s, { type: 'PursueCenter', playerId: 'p1' });
     s = mustDispatch(s, { type: 'ResolveEvent', playerId: 'p1', sacrificeCardIds: [] });
     s = mustDispatch(s, { type: 'EndTurn', playerId: 'p1' });
 
     // Turn 2 (P2): claims Center 4♣ (slid from Days #1), ends Turn 2 (Market opens after R1? No, every 2 rounds!)
-    s = mustDispatch(s, { type: 'AdvanceToReading', playerId: 'p2' });
     s = mustDispatch(s, { type: 'GiveReading', playerId: 'p1', advice: 'good' });
     s = mustDispatch(s, { type: 'PursueCenter', playerId: 'p2' });
     s = mustDispatch(s, { type: 'ResolveEvent', playerId: 'p2', sacrificeCardIds: [] });
@@ -290,7 +290,8 @@ describe('Classic MVP Re-Scaffold — Complete Court Lifecycle, Eclipse, Triangu
     expect(s.board.parallel).toEqual(['classic-fire-prince']);
     expect(s.days[0]).toBe('classic-water-king');
 
-    // Step 2 (Turn 3): Pull K♥ into Center via Earth -> immediate DELIBERATE TRIANGULATION VICTORY!
+    // Step 2 (Turn 3): After Reading, pull K♥ into Center via Earth -> immediate DELIBERATE TRIANGULATION VICTORY!
+    s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'good' });
     s = mustDispatch(s, {
       type: 'StartEarthPeek',
       playerId: 'p1',
@@ -376,14 +377,12 @@ describe('Classic MVP Re-Scaffold — Complete Court Lifecycle, Eclipse, Triangu
     });
 
     // T1: P1 claims 3♠ cleanly
-    s = mustDispatch(s, { type: 'AdvanceToReading', playerId: 'p1' });
     s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'good' });
     s = mustDispatch(s, { type: 'PursueCenter', playerId: 'p1' });
     s = mustDispatch(s, { type: 'ResolveEvent', playerId: 'p1', sacrificeCardIds: [] });
     s = mustDispatch(s, { type: 'EndTurn', playerId: 'p1' });
 
     // T2: P1 advises BAD -> P2 rejects 6♦ (grants P1 Earth Tier-1 Bonus!) -> draws 8♠ vs 3♣ Trial -> P2 abandons 8♠!
-    s = mustDispatch(s, { type: 'AdvanceToReading', playerId: 'p2' });
     s = mustDispatch(s, { type: 'GiveReading', playerId: 'p1', advice: 'bad' });
     s = mustDispatch(s, { type: 'DiscardCenter', playerId: 'p2' });
     s = mustDispatch(s, { type: 'AbandonCenter', playerId: 'p2' });
@@ -436,7 +435,6 @@ describe('Classic MVP Re-Scaffold — Complete Court Lifecycle, Eclipse, Triangu
 
     // Finish Round 1 (Turn 1 P1 + Turn 2 P2) -> Market opens automatically!
     for (const pid of ['p1', 'p2']) {
-      s = mustDispatch(s, { type: 'AdvanceToReading', playerId: pid });
       s = mustDispatch(s, { type: 'GiveReading', playerId: pid === 'p1' ? 'p2' : 'p1', advice: 'good' });
       s = mustDispatch(s, { type: 'PursueCenter', playerId: pid });
       s = mustDispatch(s, { type: 'ResolveEvent', playerId: pid, sacrificeCardIds: [] });
@@ -506,13 +504,13 @@ describe('Classic MVP Re-Scaffold — Complete Court Lifecycle, Eclipse, Triangu
     expect(rep.finalState.stateHash).toBe(sample.finalStateHash);
   });
 
-  it('Scenario 10 (Strict Turn Sequence): TurnStarted -> Board Filled (3/3) -> Optional Elemental Prep BEFORE Reading on Turn 1 and Turn 2+', () => {
-    // Use deterministic overrideDaysTop (Treasure Event) so Scenario 10 strictly tests TurnStarted -> Board Filled -> Prep!
+  it('Scenario 10 (Strict Turn Sequence — RD-21 Reading-First): TurnStarted -> Board Filled (3/3) -> Reading immediately on Turn 1 and Turn 2+', () => {
+    // Use deterministic overrideDaysTop (Treasure Event) so Scenario 10 strictly tests TurnStarted -> Board Filled -> Reading!
     let s = createGame(classicMVP, 'v2-e2e-11', {
       overrideDaysTop: ['classic-earth-08', 'classic-air-05', 'classic-fire-05']
     });
 
-    // Turn 1: TurnStarted MUST precede Board population events, and all 3 Board slots MUST be filled BEFORE Elemental Prep!
+    // Turn 1: TurnStarted MUST precede Board population events, all 3 Board slots MUST be filled, and Reading opens immediately!
     const t1TurnStartIdx = s.events.findIndex((e) => e.turn === 1 && e.type === 'TurnStarted');
     const t1EventFillIdx = s.events.findIndex(
       (e) => e.turn === 1 && e.type === 'CardMoved' && e.reason === 'populate-event-concealed'
@@ -526,11 +524,10 @@ describe('Classic MVP Re-Scaffold — Complete Court Lifecycle, Eclipse, Triangu
     expect(s.board.event.length).toBe(1);
     expect(s.board.center.length).toBe(1);
     expect(s.board.parallel.length).toBe(1);
-    expect(s.phase).toBe('AWAITING_ELEMENTAL_ACTION');
-    expect(s.currentReading).toBeNull();
+    expect(s.phase).toBe('AWAITING_READING');
+    expect(s.currentReading?.readerId).toBe('p2');
 
-    // Finish Turn 1 cleanly: ResolveEvent IMMEDIATELY refills vacated Board slots (3/3), and Turn 2 opens with Board filled (3/3) -> AWAITING_ELEMENTAL_ACTION!
-    s = mustDispatch(s, { type: 'AdvanceToReading', playerId: 'p1' });
+    // Finish Turn 1 cleanly: ResolveEvent IMMEDIATELY refills vacated Board slots (3/3), and Turn 2 opens with Board filled (3/3) -> AWAITING_READING!
     s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'good' });
     s = mustDispatch(s, { type: 'PursueCenter', playerId: 'p1' });
     s = mustDispatch(s, { type: 'ResolveEvent', playerId: 'p1', sacrificeCardIds: [] });
@@ -545,8 +542,8 @@ describe('Classic MVP Re-Scaffold — Complete Court Lifecycle, Eclipse, Triangu
     expect(s.board.event.length).toBe(1);
     expect(s.board.center.length).toBe(1);
     expect(s.board.parallel.length).toBe(1);
-    expect(s.phase).toBe('AWAITING_ELEMENTAL_ACTION');
-    expect(s.currentReading).toBeNull();
+    expect(s.phase).toBe('AWAITING_READING');
+    expect(s.currentReading?.readerId).toBe('p1');
     expect(checkInvariants(s).ok).toBe(true);
   });
 });

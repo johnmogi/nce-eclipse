@@ -73,6 +73,12 @@ export function hasRemainingHandElementalAction(
 
 export function canActivateHandElementalInPhase(phase: GamePhase, ruleset: Ruleset): boolean {
   if (phase === 'AWAITING_ELEMENTAL_ACTION') return true;
+  if (
+    phase === 'AWAITING_READING_DECISION' &&
+    ruleset.elementalTiming === 'after_reading_before_reveal'
+  ) {
+    return true;
+  }
   if (phase === 'AWAITING_EVENT_RESOLUTION' && ruleset.allowRevealedBoardElemental) return true;
   return false;
 }
@@ -1289,9 +1295,12 @@ export function validateAndExecuteElementalEffect(
       ok: false,
       error: {
         code: 'INVALID_PHASE',
-        message: ctx.ruleset.allowRevealedBoardElemental
-          ? `Elemental hand effects can only be activated during Pre-Reading Prep or Revealed-Board Encounter (current: ${ctx.phase}).`
-          : `Elemental hand effects can only be activated during AWAITING_ELEMENTAL_ACTION (current: ${ctx.phase}).`
+        message:
+          ctx.ruleset.elementalTiming === 'after_reading_before_reveal'
+            ? `Elemental hand effects can only be activated during Reading Decision (before reveal) or Revealed-Board Encounter (current: ${ctx.phase}).`
+            : ctx.ruleset.allowRevealedBoardElemental
+              ? `Elemental hand effects can only be activated during Pre-Reading Prep or Revealed-Board Encounter (current: ${ctx.phase}).`
+              : `Elemental hand effects can only be activated during AWAITING_ELEMENTAL_ACTION (current: ${ctx.phase}).`
       }
     };
   }

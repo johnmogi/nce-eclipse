@@ -79,7 +79,7 @@ const BASE_E_DEFAULTS = {
   replaceCenterOnDiscard: true,
   emptyChamberMode: false,
   rotateEventOnCenterDiscard: true,
-  elementalTiming: 'before_reading' as const,
+  elementalTiming: 'after_reading_before_reveal' as const,
   allowRevealedBoardElemental: true,
   abandonedClaimPolicy: 'free_no_prep' as const,
   majorContentionEnabled: true,
@@ -586,6 +586,12 @@ export const RULE_ANNOTATIONS: readonly RuleAnnotation[] = [
     label: 'Simultaneous Evolution Tie-Breaker',
     status: 'provisional',
     note: 'Default: lowest legal rank first, preferring same element on ties.'
+  },
+  {
+    key: 'readingFirstElementalBypass',
+    label: 'Reading-First Entry & Elemental Bypass (RD-21)',
+    status: 'agreed',
+    note: 'Classic v2.0.0 opens straight into Board Set → Reading (no zero-action Get Reading click). The 1 elemental action/turn may be played after Reading before reveal (or after reveal). Altering/removing Center after Reading bypasses the Reading (Reader reward withheld), refills Center if removed, and flips Center + Event immediately with no free Reject & Redraw.'
   },
   {
     key: 'startingAceSelection',

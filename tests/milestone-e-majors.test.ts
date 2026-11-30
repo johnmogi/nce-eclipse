@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildCardCatalog,
   checkInvariants,
+  cloneRulesetWithOverrides,
   createGame,
   dispatch,
   projectView,
@@ -22,6 +23,9 @@ function mustDispatch(state: GameState, cmd: Command): GameState {
 
 describe('Milestone E — 48-Card Classic Courts (Major Arcana), Eclipse, Triangulation & Pre-Reading Elemental Prep', () => {
   const protoE = RULESET_PRESETS['poker-proto-e']!;
+  const protoEBeforeReading = cloneRulesetWithOverrides(protoE, {
+    elementalTiming: 'before_reading'
+  });
   const quickE = RULESET_PRESETS['poker-proto-e-quick']!;
 
   it('builds exact 48-card deck (36 Minors + 12 Classic Courts with major card back) and deals only Minors to starting hands', () => {
@@ -36,12 +40,12 @@ describe('Milestone E — 48-Card Classic Courts (Major Arcana), Eclipse, Triang
     for (const p of s.players) {
       expect(p.hand.every((id) => s.cards[id]!.family === 'classic-number')).toBe(true);
     }
-    expect(s.phase).toBe('AWAITING_ELEMENTAL_ACTION');
+    expect(s.phase).toBe('AWAITING_READING');
     expect(checkInvariants(s).ok).toBe(true);
   });
 
   it('supports start-of-turn Elemental Prep BEFORE Reading, refilling burned Board cards and advancing into Reading', () => {
-    let s = createGame(protoE, 'me-pre-reading-prep', {
+    let s = createGame(protoEBeforeReading, 'me-pre-reading-prep', {
       startingElements: ['air', 'water'],
       overrideHands: [
         ['classic-fire-04', 'classic-earth-05'], // 2-VP Fire card
@@ -139,7 +143,7 @@ describe('Milestone E — 48-Card Classic Courts (Major Arcana), Eclipse, Triang
 
   it('allows Fire to burn an active Major Court off Board.Parallel during pre-reading Elemental Prep', () => {
     // Black King arrives in Parallel on setup, then Event 8♦ + Center 3♣ populate normally
-    let s = createGame(protoE, 'me-burn-parallel-major', {
+    let s = createGame(protoEBeforeReading, 'me-burn-parallel-major', {
       startingElements: ['air', 'water'],
       overrideHands: [['classic-fire-04', 'classic-earth-05'], ['classic-water-06']],
       overrideDaysTop: ['classic-air-king', 'classic-earth-08', 'classic-fire-03', 'classic-water-07']

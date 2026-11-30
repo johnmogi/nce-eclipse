@@ -29,6 +29,9 @@ function mustDispatch(state: GameState, cmd: Command): GameState {
 
 describe('Stage R1 — First-Turn Reliability, Reject-Replace, 3-Slot Board, Anytime Reader Bonus & Earth Peek', () => {
   const classicR1 = RULESET_PRESETS['poker-proto-e']!;
+  const classicBeforeReading = cloneRulesetWithOverrides(classicR1, {
+    elementalTiming: 'before_reading'
+  });
 
   it('RD-01 + Clean Turn-1 Setup Invariant: eclipse-me-001 and 100 seeded new games guarantee 3 playable Minor cards per player, EMPTY Veil (0 cards), Minor Event & Center, and 3-slot Board', () => {
     const named = createGame(classicR1, 'eclipse-me-001');
@@ -82,7 +85,6 @@ describe('Stage R1 — First-Turn Reliability, Reject-Replace, 3-Slot Board, Any
       ]
     });
 
-    s = mustDispatch(s, { type: 'AdvanceToReading', playerId: 'p1' });
     s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'bad' });
     expect(s.phase).toBe('AWAITING_READING_DECISION');
 
@@ -136,7 +138,6 @@ describe('Stage R1 — First-Turn Reliability, Reject-Replace, 3-Slot Board, Any
     expect(adminView.board.parallel[0]?.hidden).toBe(false);
 
     // Complete Turn 1 -> Turn 2 slides classic-fire-03 from Right Parallel into Center and refills Parallel!
-    s = mustDispatch(s, { type: 'AdvanceToReading', playerId: 'p1' });
     s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'good' });
     s = mustDispatch(s, { type: 'PursueCenter', playerId: 'p1' });
     s = mustDispatch(s, { type: 'ResolveEvent', playerId: 'p1', sacrificeCardIds: [] });
@@ -184,14 +185,12 @@ describe('Stage R1 — First-Turn Reliability, Reject-Replace, 3-Slot Board, Any
     });
 
     // Turn 1: p1 rejects 4♥ -> p2 earns Water Tier 1 Reader Bonus!
-    s = mustDispatch(s, { type: 'AdvanceToReading', playerId: 'p1' });
     s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'bad' });
     s = mustDispatch(s, { type: 'DiscardCenter', playerId: 'p1' });
     s = mustDispatch(s, { type: 'ResolveEvent', playerId: 'p1', sacrificeCardIds: [] });
     s = mustDispatch(s, { type: 'EndTurn', playerId: 'p1' });
 
-    // Turn 2 (p2): skips Elemental Prep -> receives Reading -> NOW decides to spend Water Reader Bonus DURING AWAITING_READING_DECISION!
-    s = mustDispatch(s, { type: 'AdvanceToReading', playerId: 'p2' });
+    // Turn 2 (p2): receives Reading -> NOW decides to spend Water Reader Bonus DURING AWAITING_READING_DECISION!
     s = mustDispatch(s, { type: 'GiveReading', playerId: 'p1', advice: 'good' });
     expect(s.phase).toBe('AWAITING_READING_DECISION');
 
@@ -218,7 +217,7 @@ describe('Stage R1 — First-Turn Reliability, Reject-Replace, 3-Slot Board, Any
   });
 
   it('RD-09: Earth private peek consumes card atomically, reveals Immediate Future ONLY to active caster, and commits exact deliberate order', () => {
-    let s = createGame(classicR1, 'r1-earth-peek', {
+    let s = createGame(classicBeforeReading, 'r1-earth-peek', {
       startingElements: ['air', 'fire'],
       overrideHands: [
         ['classic-earth-07', 'classic-water-05', 'classic-water-08'], // 7♦ = 3 VP Earth
@@ -271,7 +270,7 @@ describe('Stage R1 — First-Turn Reliability, Reject-Replace, 3-Slot Board, Any
     // Verify full deterministic replay & hash match
     const rep = replay(
       'r1-earth-peek',
-      classicR1,
+      classicBeforeReading,
       s.commandHistory.map((r) => r.command),
       {
         startingElements: ['air', 'fire'],
@@ -295,7 +294,7 @@ describe('Stage R1 — First-Turn Reliability, Reject-Replace, 3-Slot Board, Any
 
   it('Elemental Prep auto-skips ONLY when no legal elemental action exists (e.g., Water-only hand with empty Veil), and stays open when any legal action exists', () => {
     // Case A: p1 holds ONLY Water cards while Veil is empty -> NO legal elemental action -> auto-skips straight to AWAITING_READING!
-    const sNoLegal = createGame(classicR1, 'r1-auto-skip-water-empty-veil', {
+    const sNoLegal = createGame(classicBeforeReading, 'r1-auto-skip-water-empty-veil', {
       startingElements: ['air', 'fire'],
       overrideHands: [
         ['classic-water-04', 'classic-water-05', 'classic-water-06'],
@@ -308,7 +307,7 @@ describe('Stage R1 — First-Turn Reliability, Reject-Replace, 3-Slot Board, Any
     expect(checkInvariants(sNoLegal).ok).toBe(true);
 
     // Case B: p1 holds ONLY Water cards while Veil has 1 card -> Water IS legal -> stays in AWAITING_ELEMENTAL_ACTION!
-    const sWaterLegal = createGame(classicR1, 'r1-no-skip-water-with-veil', {
+    const sWaterLegal = createGame(classicBeforeReading, 'r1-no-skip-water-with-veil', {
       startingElements: ['air', 'fire'],
       overrideHands: [
         ['classic-water-04', 'classic-water-05', 'classic-water-06'],
@@ -322,7 +321,7 @@ describe('Stage R1 — First-Turn Reliability, Reject-Replace, 3-Slot Board, Any
   });
 
   it('Earth private peek & reorder works across Board slots alone AND across Board + Immediate Future together (board_and_days) without leaking to opponent', () => {
-    let s = createGame(classicR1, 'r1-earth-board-and-days', {
+    let s = createGame(classicBeforeReading, 'r1-earth-board-and-days', {
       startingElements: ['air', 'fire'],
       overrideHands: [
         ['classic-earth-07', 'classic-water-05', 'classic-water-08'], // 7♦ = 3 VP Earth
@@ -374,7 +373,7 @@ describe('Stage R1 — First-Turn Reliability, Reject-Replace, 3-Slot Board, Any
   });
 
   it('RD-17 experimental setting: default maxElementalActionsPerTurn=1 enforces 1 hand action, while setting 2 allows chaining two hand effects before Reading', () => {
-    const chain2 = cloneRulesetWithOverrides(classicR1, { maxElementalActionsPerTurn: 2 });
+    const chain2 = cloneRulesetWithOverrides(classicBeforeReading, { maxElementalActionsPerTurn: 2 });
     let s = createGame(chain2, 'r1-experimental-chain-2', {
       startingElements: ['air', 'fire'],
       overrideHands: [
@@ -434,8 +433,7 @@ describe('Stage R1 — First-Turn Reliability, Reject-Replace, 3-Slot Board, Any
       ]
     });
 
-    // Skip Pre-Reading Prep -> Reading -> Pursue -> Center (9♣) + Event (2♠ Trial) revealed!
-    s = mustDispatch(s, { type: 'AdvanceToReading', playerId: 'p1' });
+    // Reading -> Pursue -> Center (9♣) + Event (2♠ Trial) revealed!
     s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'good' });
     s = mustDispatch(s, { type: 'PursueCenter', playerId: 'p1' });
     expect(s.phase).toBe('AWAITING_EVENT_RESOLUTION');
@@ -500,7 +498,8 @@ describe('Stage R1 — First-Turn Reliability, Reject-Replace, 3-Slot Board, Any
       ]
     });
 
-    // Spend the 1 ordinary action BEFORE Reading
+    // Spend the 1 ordinary action after Reading (before reveal) on Days
+    s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'good' });
     s = mustDispatch(s, {
       type: 'UseElementalEffect',
       playerId: 'p1',
@@ -509,8 +508,7 @@ describe('Stage R1 — First-Turn Reliability, Reject-Replace, 3-Slot Board, Any
       targetZone: 'days',
       daysCount: 1
     });
-    expect(s.phase).toBe('AWAITING_READING');
-    s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'good' });
+    expect(s.phase).toBe('AWAITING_READING_DECISION');
     s = mustDispatch(s, { type: 'PursueCenter', playerId: 'p1' });
     expect(s.phase).toBe('AWAITING_EVENT_RESOLUTION');
 
@@ -537,7 +535,6 @@ describe('Stage R1 — First-Turn Reliability, Reject-Replace, 3-Slot Board, Any
       ],
       overrideDaysTop: ['classic-air-02', 'classic-fire-09', 'classic-earth-06']
     });
-    emptyDaysState = mustDispatch(emptyDaysState, { type: 'AdvanceToReading', playerId: 'p1' });
     emptyDaysState = mustDispatch(emptyDaysState, { type: 'GiveReading', playerId: 'p2', advice: 'good' });
     emptyDaysState = mustDispatch(emptyDaysState, { type: 'PursueCenter', playerId: 'p1' });
     const depleted: GameState = { ...emptyDaysState, days: [] };
@@ -569,7 +566,6 @@ describe('Stage R1 — First-Turn Reliability, Reject-Replace, 3-Slot Board, Any
         'classic-earth-06'  // Parallel
       ]
     });
-    s1 = mustDispatch(s1, { type: 'AdvanceToReading', playerId: 'p1' });
     s1 = mustDispatch(s1, { type: 'GiveReading', playerId: 'p2', advice: 'good' });
     s1 = mustDispatch(s1, { type: 'PursueCenter', playerId: 'p1' });
 
@@ -614,7 +610,6 @@ describe('Stage R1 — First-Turn Reliability, Reject-Replace, 3-Slot Board, Any
         'classic-earth-06'  // Parallel
       ]
     });
-    s2 = mustDispatch(s2, { type: 'AdvanceToReading', playerId: 'p1' });
     s2 = mustDispatch(s2, { type: 'GiveReading', playerId: 'p2', advice: 'good' });
     s2 = mustDispatch(s2, { type: 'PursueCenter', playerId: 'p1' });
 
@@ -654,13 +649,12 @@ describe('Stage R1 — First-Turn Reliability, Reject-Replace, 3-Slot Board, Any
     });
 
     // T1: P1 pursues & abandons 3♦ -> ends Turn 1
-    s = mustDispatch(s, { type: 'AdvanceToReading', playerId: 'p1' });
     s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'bad' });
     s = mustDispatch(s, { type: 'PursueCenter', playerId: 'p1' });
     s = mustDispatch(s, { type: 'AbandonCenter', playerId: 'p1' });
     s = mustDispatch(s, { type: 'EndTurn', playerId: 'p1' });
 
-    // AB-1: Turn 2 MUST open directly in AWAITING_ABANDONED_CHOICE (BEFORE Elemental Prep!)
+    // AB-1: Turn 2 MUST open directly in AWAITING_ABANDONED_CHOICE (BEFORE Reading!)
     expect(s.turn).toBe(2);
     expect(s.activePlayerId).toBe('p2');
     expect(s.phase).toBe('AWAITING_ABANDONED_CHOICE');
@@ -684,11 +678,9 @@ describe('Stage R1 — First-Turn Reliability, Reject-Replace, 3-Slot Board, Any
     const botDecision = chooseFairBotCommand(p2View, 'p2', 'bluffing-rival');
     expect(botDecision?.type).toBe('DeclineAbandonedCard');
 
-    // Declining sends 3♦ to Veil and starts a normal Turn 2 (Elemental Prep -> Reading by P1!)
-    let declined = mustDispatch(s, { type: 'DeclineAbandonedCard', playerId: 'p2' });
+    // Declining sends 3♦ to Veil and starts a normal Turn 2 directly in AWAITING_READING by P1!
+    const declined = mustDispatch(s, { type: 'DeclineAbandonedCard', playerId: 'p2' });
     expect(declined.veil).toContain('classic-earth-03');
-    expect(declined.phase).toBe('AWAITING_ELEMENTAL_ACTION');
-    declined = mustDispatch(declined, { type: 'AdvanceToReading', playerId: 'p2' });
     expect(declined.phase).toBe('AWAITING_READING');
     expect(declined.currentReading?.readerId).toBe('p1');
     expect(checkInvariants(declined).ok).toBe(true);
