@@ -34,17 +34,21 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
     await page.getByTestId('board-slot-event').click();
     await page.getByTestId('confirm-prep-elemental-btn').click();
 
-    // Verify the Eclipse Resolution Spotlight pauses clearly showing both Courts + trigger context + permanent +2 VP + 1/3 Eclipses!
+    // Verify the Eclipse Resolution Spotlight pauses clearly showing both Courts + structured trigger context + permanent +2 VP + 1/3 Eclipses!
+    // Behind the overlay, Parallel STILL visibly shows BOTH Q♦ and Q♣ paired together before Veil departure!
     const overlay = page.getByTestId('eclipse-resolution-overlay');
-    await expect(overlay).toBeVisible();
+    await expect(overlay).toBeVisible({ timeout: 8_000 });
+    await expect(overlay).toHaveAttribute('data-trigger-kind', 'elemental_action');
     await expect(overlay).toContainText('ECLIPSE FORMED');
     await expect(overlay).toContainText('Q♦');
     await expect(overlay).toContainText('Q♣');
     await expect(overlay).toContainText('+2 VP');
     await expect(overlay).toContainText('1 / 3');
+    await expect(page.getByTestId('board-slot-parallel')).toContainText('Q♦');
+    await expect(page.getByTestId('board-slot-parallel')).toContainText('Q♣');
     await page.screenshot({ path: path.join(SHOT_DIR, 'mvp-01-eclipse-spotlight.png'), fullPage: true });
 
-    // Acknowledge Eclipse -> spotlight closes, persistent trophy ☀ Q +2 sits beside Player 1's Ace, Reading proceeds!
+    // Acknowledge Eclipse -> spotlight closes, Courts move to Veil, persistent trophy ☀ Q +2 sits beside Player 1's Ace, Reading proceeds!
     await page.getByTestId('acknowledge-eclipse-btn').click();
     await expect(overlay).toHaveCount(0);
     await expect(page.getByTestId('player-eclipse-trophies-p1')).toContainText('☀ Q +2');
@@ -85,13 +89,14 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
     await page.getByRole('button', { name: 'New Game' }).click();
 
     // Round 1 Turn 1: Human skips Prep, pursues Treasure, finishes Turn 1
+    // On v3-e2e-9, post-claim Board refill immediately draws a matching King -> Eclipse sequence pauses cleanly before End Turn!
     await page.getByTestId('proceed-to-reading-btn').click();
     await expect(page.getByTestId('accept-center-btn')).toBeVisible({ timeout: 10_000 });
     await page.getByTestId('accept-center-btn').click();
     await page.getByTestId('resolve-event-btn').click();
-    while (await page.getByTestId('acknowledge-eclipse-btn').isVisible().catch(() => false)) {
-      await page.getByTestId('acknowledge-eclipse-btn').click();
-    }
+    await expect(page.getByTestId('acknowledge-eclipse-btn')).toBeVisible({ timeout: 8_000 });
+    await page.getByTestId('acknowledge-eclipse-btn').click();
+    await expect(page.getByTestId('end-turn-btn')).toBeVisible({ timeout: 10_000 });
     await page.getByTestId('end-turn-btn').click();
 
     // Round 1 Turn 2: Human advises BAD -> Bot follows & discards -> grants Human a Free Reader Bonus!
@@ -155,12 +160,16 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
     await adviseGood.click();
 
     // Trading Market MUST open automatically after Round 2!
+    // If Bot's Turn-4 immediate post-abandon/claim refill triggers a live Eclipse, the Bot pauses cleanly
+    // so the player sees and acknowledges the Eclipse BEFORE Market opens!
     const marketPanel = page.getByTestId('market-panel');
-    await expect(marketPanel).toBeVisible({ timeout: 15_000 });
-    // Acknowledge Eclipse Spotlight if Turn 4's immediate post-claim refill triggered a live Eclipse!
-    while (await page.getByTestId('acknowledge-eclipse-btn').isVisible().catch(() => false)) {
-      await page.getByTestId('acknowledge-eclipse-btn').click();
+    const ackEclipse = page.getByTestId('acknowledge-eclipse-btn');
+    await expect(marketPanel.or(ackEclipse)).toBeVisible({ timeout: 15_000 });
+    while (await ackEclipse.isVisible().catch(() => false)) {
+      await ackEclipse.click();
+      await expect(marketPanel.or(ackEclipse)).toBeVisible({ timeout: 15_000 });
     }
+    await expect(marketPanel).toBeVisible({ timeout: 15_000 });
     await page.screenshot({ path: path.join(SHOT_DIR, 'mvp-04-trading-market-open.png'), fullPage: true });
 
     // Test on-demand Ask Bot for Offer button (two-sided market in Human vs Bot)
@@ -236,16 +245,19 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
     await expect(page.getByTestId('end-turn-btn')).toBeVisible({ timeout: 12_000 });
     await page.getByTestId('end-turn-btn').click();
 
-    // Turn 2: Human advises BAD -> Bot follows & rejects -> faces replacement encounter -> Human (Reader) receives Reader Event-Card Reward panel!
+    // Turn 2: Human advises BAD -> Bot follows & rejects -> faces replacement encounter
+    // If Bot's replacement draw triggers an Eclipse, the Eclipse sequence pauses BEFORE revealing the Reader Event-Card Reward panel!
     const adviseBad = page.getByTestId('advise-bad-btn');
     await expect(adviseBad).toBeVisible({ timeout: 12_000 });
     await adviseBad.click();
 
     const rewardPanel = page.getByTestId('reader-event-reward-panel');
-    await expect(rewardPanel).toBeVisible({ timeout: 12_000 });
-    while (await page.getByTestId('acknowledge-eclipse-btn').isVisible().catch(() => false)) {
-      await page.getByTestId('acknowledge-eclipse-btn').click();
+    const ackEclipse = page.getByTestId('acknowledge-eclipse-btn');
+    await expect(rewardPanel.or(ackEclipse)).toBeVisible({ timeout: 15_000 });
+    if (await ackEclipse.isVisible().catch(() => false)) {
+      await ackEclipse.click();
     }
+    await expect(rewardPanel).toBeVisible({ timeout: 12_000 });
     await page.screenshot({ path: path.join(SHOT_DIR, 'mvp-06-reader-event-reward.png'), fullPage: true });
 
     // Human holds >= 3 cards -> select 1 hand card to exchange (or take freely if <3)
@@ -286,5 +298,69 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
       path: path.join(SHOT_DIR, 'mvp-07-simplified-candidate-2slot.png'),
       fullPage: true
     });
+  });
+
+  test('Scenario H (Sequential Reject & Redraw Eclipse Presentation + Configurable Starting Aces Policy): player sees paired Courts in Parallel BEFORE final replacement Board reveals, and Rules UI toggles Fixed vs Random Aces', async ({
+    page
+  }) => {
+    await page.goto('/');
+
+    // 1. Verify active Starting Aces policy is visibly badged on the table and configurable in Rules
+    await expect(page.getByTestId('starting-ace-policy-badge')).toContainText(
+      'Aces: Random Opposite-Color'
+    );
+    await page.getByTestId('tools-menu-btn').click();
+    await page.getByRole('button', { name: 'Rules' }).click();
+    const acePolicySelect = page.getByTestId('starting-ace-policy-select');
+    await expect(acePolicySelect).toHaveValue('random_opposite_color');
+    await acePolicySelect.selectOption('fixed');
+    await page.getByRole('button', { name: 'Apply Custom Rules & Start Seeded Game' }).click();
+    await expect(page.getByTestId('starting-ace-policy-badge')).toContainText('Aces: Fixed');
+
+    // 2. Load v3-e2e-151 on Classic MVP (Q♦ resident in Parallel, Q♣ at Days #1!)
+    await page.getByLabel('Select game mode or tutorial').selectOption('poker-proto-e');
+    const seedInput = page.locator('input[placeholder="custom seed"]');
+    await seedInput.fill('v3-e2e-151');
+    await page.getByRole('button', { name: 'New Game' }).click();
+
+    await expect(page.getByTestId('board-slot-parallel')).toContainText('Q♦');
+    await page.getByTestId('proceed-to-reading-btn').click();
+    await expect(page.getByTestId('reject-center-btn')).toBeVisible({ timeout: 10_000 });
+
+    // 3. Click Reject & Redraw -> sequential Eclipse presentation MUST pause BEFORE final replacement Center & Event reveal!
+    await page.getByTestId('reject-center-btn').click();
+
+    const overlay = page.getByTestId('eclipse-resolution-overlay');
+    await expect(overlay).toBeVisible({ timeout: 8_000 });
+    await expect(overlay).toHaveAttribute('data-trigger-kind', 'discard_center_replacement');
+    await expect(page.getByTestId('eclipse-trigger-label')).toContainText('Reject & Redraw');
+    await expect(overlay).toContainText('Q♦');
+    await expect(overlay).toContainText('Q♣');
+    await expect(overlay).toContainText('+2 VP');
+    await expect(overlay).toContainText('☀ Q +2');
+
+    // CRITICAL TABLETOP CHECK: While Eclipse overlay is paused (before Continue):
+    // - Parallel STILL shows BOTH Q♦ and Q♣ paired together!
+    // - Final Left Event is STILL face-down (NOT TREASURE/BARRIER/TRIAL yet)!
+    // - Final Encounter buttons (resolve-event-btn) are NOT displayed behind the overlay!
+    // - Trophy ☀ Q +2 is already locked beside Player 1's Ace!
+    await expect(page.getByTestId('board-slot-parallel')).toContainText('Q♦');
+    await expect(page.getByTestId('board-slot-parallel')).toContainText('Q♣');
+    await expect(page.getByTestId('board-slot-event')).not.toContainText(/TREASURE|BARRIER|TRIAL/);
+    await expect(page.getByTestId('resolve-event-btn')).toHaveCount(0);
+    await expect(page.getByTestId('player-eclipse-trophies-p1')).toContainText('☀ Q +2');
+    await page.screenshot({
+      path: path.join(SHOT_DIR, 'mvp-08-sequential-reject-redraw-eclipse.png'),
+      fullPage: true
+    });
+
+    // 4. Acknowledge Eclipse -> overlay closes, both Queens transfer to Veil, THEN final replacement Center & Event reveal!
+    await page.getByTestId('acknowledge-eclipse-btn').click();
+    await expect(overlay).toHaveCount(0);
+
+    await expect(page.getByTestId('resolve-event-btn')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('board-slot-parallel')).toContainText('◇');
+    await expect(page.getByTestId('veil-zone')).toContainText('3 cards');
+    await expect(page.getByTestId('board-slot-event')).toContainText(/TREASURE|BARRIER|TRIAL/);
   });
 });

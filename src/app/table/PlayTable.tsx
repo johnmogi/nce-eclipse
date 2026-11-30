@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   canSpendReaderBonusInPhase,
   type BoardTargetSlot,
@@ -8,21 +8,33 @@ import {
   type ProjectedGameView,
   type ProjectedPlayerView,
   type ReconciliationBreakdown,
+  type StartingAceSelectionPolicy,
   type Viewer
 } from '../../engine/index.js';
 import { CardTile } from '../components/CardTile.js';
 import { VeilBrowser } from '../components/VeilBrowser.js';
 import type { ElementalSelectionState, ElementalTargetContext } from '../elementalTargeting.js';
+import type {
+  EclipsePresentationBeat,
+  EclipsePresentationSequenceItem
+} from '../presentationSequence.js';
 import type { PlayControlMode } from '../../sim/botController.js';
 import { ActionDock } from './ActionDock.js';
-import {
-  EventPlaybackOverlay,
-  extractEclipsePresentation,
-  type EclipsePresentationItem
-} from './EventPlaybackOverlay.js';
+import { EclipseStageBanner, EventPlaybackOverlay } from './EventPlaybackOverlay.js';
 import { ImmediateFutureTray } from './ImmediateFutureTray.js';
 import { PlayerIdentityBar } from './PlayerIdentityBar.js';
 import { SharedBoard } from './SharedBoard.js';
+
+function formatStartingAcePolicyLabel(policy?: StartingAceSelectionPolicy): string {
+  switch (policy ?? 'fixed') {
+    case 'random_opposite_color':
+      return 'Aces: Random Opposite-Color';
+    case 'random_distinct':
+      return 'Aces: Random Distinct';
+    default:
+      return 'Aces: Fixed';
+  }
+}
 
 const ELEMENT_BADGE_LABEL: Record<Element, string> = {
   air: '💨 Air · Shuffle',
@@ -125,6 +137,11 @@ export function PlayTable({
   onSendCommand,
   onAskBotForOffer,
   botMarketMessage,
+  activePresentationItem,
+  activePresentationBeat,
+  onAcknowledgeEclipse,
+  onSkipPresentationStage,
+  onSkipAllPresentation,
   onPlayAnotherSeed,
   onWatchFullReplay
 }: {
@@ -163,14 +180,26 @@ export function PlayTable({
   onSendCommand: (cmd: Command) => void;
   onAskBotForOffer?: () => void;
   botMarketMessage?: string | null;
+  activePresentationItem: EclipsePresentationSequenceItem | null;
+  activePresentationBeat: EclipsePresentationBeat | null;
+  onAcknowledgeEclipse: () => void;
+  onSkipPresentationStage: () => void;
+  onSkipAllPresentation: () => void;
   onPlayAnotherSeed: () => void;
   onWatchFullReplay: () => void;
 }) {
+  const isPresenting = Boolean(activePresentationItem && activePresentationBeat);
   const isHumanVsBot = controlMode === 'human-vs-bot';
   const isElementalWindow =
-    view.phase === 'AWAITING_ELEMENTAL_ACTION' && canActAsActivePlayer && !isBotActing;
+    !isPresenting &&
+    view.phase === 'AWAITING_ELEMENTAL_ACTION' &&
+    canActAsActivePlayer &&
+    !isBotActing;
   const isBonusWindow =
-    canSpendReaderBonusInPhase(view.phase, view.ruleset) && canActAsActivePlayer && !isBotActing;
+    !isPresenting &&
+    canSpendReaderBonusInPhase(view.phase, view.ruleset) &&
+    canActAsActivePlayer &&
+    !isBotActing;
 
   const [revealedHandMode, setRevealedHandMode] = useState<'sacrifice' | 'elemental'>('sacrifice');
   const [selectedExchangeCardId, setSelectedExchangeCardId] = useState<string | null>(null);
@@ -197,40 +226,10 @@ export function PlayTable({
     canUseRevealedBoardHandElemental && revealedHandMode === 'elemental';
 
   const canTargetZones =
-    isElementalWindow ||
-    isRevealedElementalActive ||
-    (isBonusWindow && elementalSelection.sourceKind === 'bonus');
-
-  // Sequential Eclipse Spotlight Presentation (pure UI pause on newly arrived EclipseFormed events!)
-  const seenEclipseSeqRef = useRef<number>(0);
-  const [activeEclipseOverlay, setActiveEclipseOverlay] =
-    useState<EclipsePresentationItem | null>(null);
-
-  const latestEclipseEvent = useMemo(() => {
-    for (let i = view.events.length - 1; i >= 0; i--) {
-      if (view.events[i]!.type === 'EclipseFormed') return view.events[i]!;
-    }
-    return null;
-  }, [view.events]);
-
-  useEffect(() => {
-    // Reset tracker on new game
-    if (view.events.length <= 12 && !latestEclipseEvent) {
-      seenEclipseSeqRef.current = 0;
-      setActiveEclipseOverlay(null);
-      return;
-    }
-    if (
-      latestEclipseEvent &&
-      latestEclipseEvent.seq > seenEclipseSeqRef.current &&
-      !isViewingHistory &&
-      controlMode !== 'auto-sim'
-    ) {
-      seenEclipseSeqRef.current = latestEclipseEvent.seq;
-      const item = extractEclipsePresentation(latestEclipseEvent, view);
-      if (item) setActiveEclipseOverlay(item);
-    }
-  }, [latestEclipseEvent, view, isViewingHistory, controlMode]);
+    !isPresenting &&
+    (isElementalWindow ||
+      isRevealedElementalActive ||
+      (isBonusWindow && elementalSelection.sourceKind === 'bonus'));
 
   const [earthPeekOrder, setEarthPeekOrder] = useState<string[]>([]);
   const earthPeekKey = view.pendingEarthReorder?.cards?.map((c) => c.id).join(',') ?? '';
@@ -259,6 +258,7 @@ export function PlayTable({
 
   const focusedHandHasCards = focusedPlayer.hand !== null && focusedPlayer.hand.length > 0;
   const canSelectSacrifice =
+    !isPresenting &&
     view.phase === 'AWAITING_EVENT_RESOLUTION' &&
     liveReconciliation?.reality !== 'treasure' &&
     liveReconciliation?.reality !== 'major_resonance' &&
@@ -268,12 +268,14 @@ export function PlayTable({
     !isBotActing;
 
   const needsHandDiscard =
+    !isPresenting &&
     view.phase === 'AWAITING_HAND_DISCARD' &&
     focusedPlayer.id === view.activePlayerId &&
     canActAsActivePlayer &&
     !isBotActing;
 
   const canSelectEventRewardExchange =
+    !isPresenting &&
     view.phase === 'AWAITING_READER_EVENT_REWARD' &&
     view.pendingReaderEventReward?.mode === 'exchange' &&
     focusedPlayer.id === view.pendingReaderEventReward.readerId &&
@@ -282,6 +284,7 @@ export function PlayTable({
     focusedHandHasCards;
 
   const canPickElementalHandCard =
+    !isPresenting &&
     (isElementalWindow || isRevealedElementalActive) &&
     focusedPlayer.id === view.activePlayerId &&
     !focusedPlayer.effectUsedThisTurn &&
@@ -344,10 +347,12 @@ export function PlayTable({
 
   return (
     <section className="panel table-panel">
-      {/* Sequential Eclipse Spotlight Presentation */}
+      {/* Paused Eclipse Resolution Spotlight (shown on `eclipse` beat while paired Courts remain visible on staged Board) */}
       <EventPlaybackOverlay
-        eclipse={activeEclipseOverlay}
-        onAcknowledge={() => setActiveEclipseOverlay(null)}
+        item={activePresentationItem}
+        beat={activePresentationBeat}
+        onAcknowledge={onAcknowledgeEclipse}
+        onSkipAll={onSkipAllPresentation}
       />
 
       {/* Compact Table Header */}
@@ -363,6 +368,13 @@ export function PlayTable({
           </span>
           <span className="badge">
             Round {view.round} · Turn {view.turn}
+          </span>
+          <span
+            className="badge"
+            data-testid="starting-ace-policy-badge"
+            title="Active Starting Aces setup policy (configurable in Rules)"
+          >
+            {formatStartingAcePolicyLabel(view.ruleset.startingAceSelection)}
           </span>
           {viewer.role === 'admin' && (
             <span className="badge badge-warn">Admin God Mode (Inspector)</span>
@@ -427,6 +439,11 @@ export function PlayTable({
         elementalCtx={elementalCtx}
         daysBrowserOpen={daysBrowserOpen}
         veilTrayOpen={veilTrayOpen}
+        presentationHighlightZone={activePresentationBeat?.highlightZone ?? null}
+        eclipsePairingActive={
+          activePresentationBeat?.kind === 'arrival' ||
+          activePresentationBeat?.kind === 'eclipse'
+        }
         onToggleDaysBrowser={onToggleDaysBrowser}
         onToggleVeilTray={onToggleVeilTray}
         onClickDaysZone={onClickDaysZone}
@@ -509,40 +526,49 @@ export function PlayTable({
       </div>
       )}
 
-      {/* INTENT-DRIVEN ACTION DOCK */}
-      <ActionDock
-        view={view}
-        controlMode={controlMode}
-        humanPlayerId={humanPlayerId}
-        activePlayer={activePlayer}
-        focusedPlayer={focusedPlayer}
-        canActAsActivePlayer={canActAsActivePlayer}
-        canActAsReader={canActAsReader}
-        isBotActing={isBotActing}
-        liveReconciliation={liveReconciliation}
-        selectedSacrificeIds={selectedSacrificeIds}
-        selectedExchangeCardId={selectedExchangeCardId}
-        revealedHandMode={revealedHandMode}
-        canUseRevealedBoardHandElemental={canUseRevealedBoardHandElemental}
-        isRevealedElementalActive={isRevealedElementalActive}
-        isBonusWindow={isBonusWindow}
-        elementalSelection={elementalSelection}
-        elementalCtx={elementalCtx}
-        earthPeekOrder={earthPeekOrder}
-        onMovePeekCard={movePeekCard}
-        onSetRevealedHandMode={setRevealedHandMode}
-        onClearSacrifices={onClearSacrifices}
-        onSelectBonusForElemental={onSelectBonusForElemental}
-        onCancelElemental={onCancelElemental}
-        onUpdateElementalSelection={onUpdateElementalSelection}
-        onOpenDaysBrowser={onOpenDaysBrowser}
-        onSwitchViewer={(next) => onSwitchViewer(next)}
-        onSendCommand={onSendCommand}
-        onAskBotForOffer={onAskBotForOffer}
-        botMarketMessage={botMarketMessage}
-        onPlayAnotherSeed={onPlayAnotherSeed}
-        onWatchFullReplay={onWatchFullReplay}
-      />
+      {/* INTENT-DRIVEN ACTION DOCK (OR STAGED ECLIPSE SEQUENCE BANNER DURING AUTO-TIMED BEATS) */}
+      {activePresentationItem && activePresentationBeat && activePresentationBeat.kind !== 'eclipse' ? (
+        <EclipseStageBanner
+          item={activePresentationItem}
+          beat={activePresentationBeat}
+          onSkipToNext={onSkipPresentationStage}
+          onSkipAll={onSkipAllPresentation}
+        />
+      ) : (
+        <ActionDock
+          view={view}
+          controlMode={controlMode}
+          humanPlayerId={humanPlayerId}
+          activePlayer={activePlayer}
+          focusedPlayer={focusedPlayer}
+          canActAsActivePlayer={canActAsActivePlayer && !isPresenting}
+          canActAsReader={canActAsReader && !isPresenting}
+          isBotActing={isBotActing}
+          liveReconciliation={liveReconciliation}
+          selectedSacrificeIds={selectedSacrificeIds}
+          selectedExchangeCardId={selectedExchangeCardId}
+          revealedHandMode={revealedHandMode}
+          canUseRevealedBoardHandElemental={canUseRevealedBoardHandElemental && !isPresenting}
+          isRevealedElementalActive={isRevealedElementalActive}
+          isBonusWindow={isBonusWindow}
+          elementalSelection={elementalSelection}
+          elementalCtx={elementalCtx}
+          earthPeekOrder={earthPeekOrder}
+          onMovePeekCard={movePeekCard}
+          onSetRevealedHandMode={setRevealedHandMode}
+          onClearSacrifices={onClearSacrifices}
+          onSelectBonusForElemental={onSelectBonusForElemental}
+          onCancelElemental={onCancelElemental}
+          onUpdateElementalSelection={onUpdateElementalSelection}
+          onOpenDaysBrowser={onOpenDaysBrowser}
+          onSwitchViewer={(next) => onSwitchViewer(next)}
+          onSendCommand={onSendCommand}
+          onAskBotForOffer={onAskBotForOffer}
+          botMarketMessage={botMarketMessage}
+          onPlayAnotherSeed={onPlayAnotherSeed}
+          onWatchFullReplay={onWatchFullReplay}
+        />
+      )}
 
       {/* HAND AREA (HIDDEN DURING MARKET SINCE MARKET HAS ITS OWN OFFER HAND) */}
       {view.phase !== 'AWAITING_MARKET' && (

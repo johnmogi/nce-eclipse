@@ -54,6 +54,7 @@ import type {
   CreateGameOptions,
   DeferredReaderEventRewardState,
   DispatchResult,
+  EclipseProvenance,
   GameEvent,
   GameOutcome,
   GamePhase,
@@ -239,7 +240,85 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
 
   const activePlayer = players[state.activePlayerIndex]!;
 
-  const makeMajorBoardCtx = (): MajorMutableBoard => ({
+  const deriveEclipseProvenance = (
+    override?: EclipseProvenance
+  ): EclipseProvenance => {
+    if (override) return override;
+    switch (command.type) {
+      case 'DiscardCenter':
+        return {
+          triggerKind: 'discard_center_replacement',
+          commandType: command.type,
+          label: 'Triggered while drawing your Reject & Redraw replacement card'
+        };
+      case 'UseElementalEffect':
+        return {
+          triggerKind: 'elemental_action',
+          commandType: command.type,
+          label: 'Triggered by your Elemental action'
+        };
+      case 'UseReaderBonus':
+        return {
+          triggerKind: 'elemental_action',
+          commandType: command.type,
+          label: 'Triggered by your Free Reader Bonus action'
+        };
+      case 'CommitEarthReorder':
+        return {
+          triggerKind: 'earth_reorder',
+          commandType: command.type,
+          label: 'Triggered by your Earth reorder'
+        };
+      case 'ResolveEvent':
+      case 'PursueCenter':
+        return {
+          triggerKind: 'post_claim_refill',
+          commandType: command.type,
+          label: 'Triggered while refilling the Board after your claim'
+        };
+      case 'ClaimAbandonedCard':
+        return {
+          triggerKind: 'claim_abandoned_refill',
+          commandType: command.type,
+          label: 'Triggered while refilling the Board after claiming an abandoned card'
+        };
+      case 'AbandonCenter':
+        return {
+          triggerKind: 'post_abandon_refill',
+          commandType: command.type,
+          label: 'Triggered while refilling the Board after abandoning Center'
+        };
+      case 'ResolveReaderEventReward':
+        return {
+          triggerKind: 'post_reader_reward_refill',
+          commandType: command.type,
+          label: 'Triggered while refilling Event after Reader Reward'
+        };
+      case 'ChooseMajorExit':
+        return {
+          triggerKind: 'major_contention_resolution',
+          commandType: command.type,
+          label: 'Triggered after resolving Major Contention'
+        };
+      case 'EndTurn':
+      case 'CloseMarket':
+      case 'DeclineAbandonedCard':
+      case 'AdvanceToReading':
+        return {
+          triggerKind: 'turn_board_setup',
+          commandType: command.type,
+          label: 'Triggered while setting up the Board'
+        };
+      default:
+        return {
+          triggerKind: 'board_arrival',
+          commandType: command.type,
+          label: 'Triggered on Board Court arrival'
+        };
+    }
+  };
+
+  const makeMajorBoardCtx = (provenanceOverride?: EclipseProvenance): MajorMutableBoard => ({
     cards: state.cards,
     ruleset: state.ruleset,
     turn,
@@ -257,6 +336,7 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
     centerAbandoned,
     abandonedByPlayerId,
     majorPending,
+    provenance: deriveEclipseProvenance(provenanceOverride),
     newEvents,
     nextSeq
   });

@@ -46,6 +46,10 @@ import {
   type ElementalSelectionState
 } from './elementalTargeting.js';
 import {
+  buildEclipsePresentationQueue,
+  type EclipsePresentationSequenceItem
+} from './presentationSequence.js';
+import {
   createSessionId,
   deleteSavedSession,
   listSavedSessions,
@@ -69,6 +73,7 @@ function rulesetToDraft(r: Ruleset): RulesDraftState {
     colors: r.allowedEvolutionColors,
     jump: r.maxEvolutionJump,
     tieBreak: r.evolutionTieBreak,
+    startingAceSelection: r.startingAceSelection ?? 'fixed',
     startHand: r.startingHandSize,
     maxHand: r.maxHandSize,
     preventSetupEvolution: Boolean(r.preventSetupEvolution),
@@ -137,6 +142,11 @@ export function App() {
   const [lastBotSummary, setLastBotSummary] = useState<string | null>(initialBoot.initialBotNote);
   const [viewer, setViewer] = useState<Viewer>({ role: 'player', playerId: HUMAN_PLAYER_ID });
   const [timelineStep, setTimelineStep] = useState<number | null>(null);
+  const [presentation, setPresentation] = useState<{
+    readonly queue: readonly EclipsePresentationSequenceItem[];
+    readonly itemIndex: number;
+    readonly beatIndex: number;
+  } | null>(null);
 
   // Direct card-to-zone interaction state
   const [selectedSacrificeIds, setSelectedSacrificeIds] = useState<string[]>([]);
@@ -265,11 +275,93 @@ export function App() {
     return () => window.clearInterval(timer);
   }, [replayPlaying, autoPlayMs, timelineSnapshots.length]);
 
+  const activePresentationItem =
+    presentation && !isViewingHistory && controlMode !== 'auto-sim'
+      ? presentation.queue[presentation.itemIndex] ?? null
+      : null;
+  const activePresentationBeat = activePresentationItem
+    ? activePresentationItem.beats[presentation!.beatIndex] ?? null
+    : null;
+  const isPresentingEclipse = Boolean(activePresentationItem && activePresentationBeat);
+
+  function advancePresentationBeat() {
+    setPresentation((prev) => {
+      if (!prev) return null;
+      const item = prev.queue[prev.itemIndex];
+      if (!item) return null;
+      if (prev.beatIndex + 1 < item.beats.length) {
+        return { ...prev, beatIndex: prev.beatIndex + 1 };
+      }
+      if (prev.itemIndex + 1 < prev.queue.length) {
+        return { queue: prev.queue, itemIndex: prev.itemIndex + 1, beatIndex: 0 };
+      }
+      return null;
+    });
+  }
+
+  function skipCurrentPresentationStage() {
+    setPresentation((prev) => {
+      if (!prev) return null;
+      const item = prev.queue[prev.itemIndex];
+      if (!item) return null;
+      const beat = item.beats[prev.beatIndex];
+      if (!beat) return null;
+      // On pre-eclipse beats (trigger / arrival), jump straight to the paused Eclipse Spotlight.
+      if (beat.kind === 'trigger' || beat.kind === 'arrival') {
+        const eclipseIdx = item.beats.findIndex((b) => b.kind === 'eclipse');
+        if (eclipseIdx >= 0) {
+          return { ...prev, beatIndex: eclipseIdx };
+        }
+      }
+      // On veil_transfer (or fallback), finish this item immediately and advance or reveal final Board.
+      if (prev.itemIndex + 1 < prev.queue.length) {
+        return { queue: prev.queue, itemIndex: prev.itemIndex + 1, beatIndex: 0 };
+      }
+      return null;
+    });
+  }
+
+  function acknowledgeEclipseOverlay() {
+    advancePresentationBeat();
+  }
+
+  function skipAllPresentation() {
+    setPresentation(null);
+  }
+
+  // Auto-advance timed beats (`trigger`, `arrival`, `veil_transfer`); pause indefinitely on `eclipse` (`autoAdvanceMs === null`).
+  useEffect(() => {
+    if (!activePresentationBeat || activePresentationBeat.autoAdvanceMs === null) return;
+    const timer = window.setTimeout(() => {
+      advancePresentationBeat();
+    }, activePresentationBeat.autoAdvanceMs);
+    return () => window.clearTimeout(timer);
+  }, [activePresentationItem?.id, activePresentationBeat?.kind, activePresentationBeat?.autoAdvanceMs]);
+
+  // Clear presentation whenever user switches into Auto-Sim or History scrubbing
+  useEffect(() => {
+    if (controlMode === 'auto-sim' || isViewingHistory) {
+      setPresentation(null);
+    }
+  }, [controlMode, isViewingHistory]);
+
+  function commitLiveTransition(prevState: GameState, nextState: GameState) {
+    setLiveState(nextState);
+    if (controlMode === 'auto-sim' || isViewingHistory) return;
+    const prevView = projectView(prevState, viewer);
+    const nextView = projectView(nextState, viewer);
+    const queue = buildEclipsePresentationQueue(prevView, nextView);
+    if (queue.length > 0) {
+      setPresentation({ queue, itemIndex: 0, beatIndex: 0 });
+    }
+  }
+
   // Autonomous Fair Bot Loop (in `human-vs-bot` ONLY controls Bot — NEVER Human's turn!)
+  // Pauses cleanly while a sequential Eclipse presentation is active so Bot never races ahead.
   const pendingAutoActorId = useMemo(() => {
-    if (isViewingHistory || replayPlaying || tab !== 'play') return null;
+    if (isViewingHistory || replayPlaying || isPresentingEclipse || tab !== 'play') return null;
     return getAutomatedActorId(liveState, hvbConfig);
-  }, [liveState, hvbConfig, isViewingHistory, replayPlaying, tab]);
+  }, [liveState, hvbConfig, isViewingHistory, replayPlaying, isPresentingEclipse, tab]);
 
   useEffect(() => {
     if (!pendingAutoActorId) return;
@@ -281,21 +373,29 @@ export function App() {
           : 520;
 
     const timer = window.setTimeout(() => {
-      setLiveState((prev) => {
-        const step = runOneAutomatedStep(prev, hvbConfig);
-        if (!step) return prev;
-        const latestPublic = [...step.state.events]
-          .reverse()
-          .find((e) => e.visibility === 'public' && e.type !== 'TurnStarted');
-        if (latestPublic) {
-          setLastBotSummary(latestPublic.summary);
-        }
-        return step.state;
-      });
+      const prev = liveState;
+      const step = runOneAutomatedStep(prev, hvbConfig);
+      if (!step) return;
+      const latestPublic = [...step.state.events]
+        .reverse()
+        .find((e) => e.visibility === 'public' && e.type !== 'TurnStarted');
+      if (latestPublic) {
+        setLastBotSummary(latestPublic.summary);
+      }
+      commitLiveTransition(prev, step.state);
     }, delayMs);
 
     return () => window.clearTimeout(timer);
-  }, [pendingAutoActorId, hvbConfig, controlMode, fastTestAutoHumanReading, autoPlayMs, liveState.commandHistory.length]);
+  }, [
+    pendingAutoActorId,
+    hvbConfig,
+    controlMode,
+    fastTestAutoHumanReading,
+    autoPlayMs,
+    liveState,
+    viewer,
+    isViewingHistory
+  ]);
 
   const inspectedState: GameState = useMemo(() => {
     if (timelineStep === null) return liveState;
@@ -304,8 +404,11 @@ export function App() {
   }, [liveState, timelineSnapshots, timelineStep]);
 
   const view = useMemo(() => projectView(inspectedState, viewer), [inspectedState, viewer]);
+  const displayedView = activePresentationBeat ? activePresentationBeat.stagedView : view;
   const invariantReport = useMemo(() => checkInvariants(inspectedState), [inspectedState]);
   const activePlayer = view.players.find((p) => p.id === view.activePlayerId)!;
+  const displayedActivePlayer =
+    displayedView.players.find((p) => p.id === displayedView.activePlayerId) ?? activePlayer;
 
   const isBotActing = Boolean(pendingAutoActorId);
 
@@ -412,6 +515,7 @@ export function App() {
   ) {
     const modeToUse = options.nextMode ?? controlMode;
     setReplayPlaying(false);
+    setPresentation(null);
     setResumeBannerDismissed(true);
     setCurrentSessionId(options.resumeSessionId ?? createSessionId('auto'));
     setSelectedSacrificeIds([]);
@@ -504,11 +608,13 @@ export function App() {
       setNotice('Timeline is paused on a historical step. Click “Return to Live” to play.');
       return;
     }
-    const res = dispatch(liveState, command);
-    setLiveState(res.state);
+    const prevState = liveState;
+    const res = dispatch(prevState, command);
     if (!res.ok) {
+      setLiveState(res.state);
       setNotice(`Rejected (${res.error.code}): ${res.error.message}`);
     } else {
+      commitLiveTransition(prevState, res.state);
       setNotice(null);
       if (command.type === 'UseElementalEffect' || command.type === 'UseReaderBonus') {
         setElementalSelection(INITIAL_ELEMENTAL_SELECTION);
@@ -615,6 +721,7 @@ export function App() {
         setDraftSeedInput(parsed.seed);
         setRulesDraft(rulesetToDraft(parsed.ruleset));
         setLiveState(rep.finalState);
+        setPresentation(null);
         setTimelineStep(0);
         setInspectorOpen(true);
         setReplayPlaying(false);
@@ -636,6 +743,7 @@ export function App() {
       allowedEvolutionColors: rulesDraft.colors,
       maxEvolutionJump: rulesDraft.jump,
       evolutionTieBreak: rulesDraft.tieBreak,
+      startingAceSelection: rulesDraft.startingAceSelection,
       startingHandSize: rulesDraft.startHand,
       maxHandSize: rulesDraft.maxHand,
       preventSetupEvolution: rulesDraft.preventSetupEvolution,
@@ -1015,19 +1123,19 @@ export function App() {
       {tab === 'play' && (
         <div className={inspectorOpen ? 'stage-with-drawer' : 'stage-single'}>
           <PlayTable
-            view={view}
+            view={displayedView}
             viewer={viewer}
             controlMode={controlMode}
             humanPlayerId={HUMAN_PLAYER_ID}
             isBotActing={isBotActing}
             lastBotSummary={lastBotSummary}
-            activePlayer={activePlayer}
+            activePlayer={displayedActivePlayer}
             canActAsActivePlayer={canActAsActivePlayer}
             canActAsReader={canActAsReader}
             isViewingHistory={isViewingHistory}
             currentStepIndex={currentStepIndex}
             maxStepIndex={maxStepIndex}
-            liveReconciliation={liveReconciliation}
+            liveReconciliation={isPresentingEclipse ? null : liveReconciliation}
             selectedSacrificeIds={selectedSacrificeIds}
             elementalSelection={elementalSelection}
             elementalCtx={elementalCtx}
@@ -1055,6 +1163,11 @@ export function App() {
             onSendCommand={sendCommand}
             onAskBotForOffer={controlMode === 'human-vs-bot' ? handleAskBotForOffer : undefined}
             botMarketMessage={botMarketMessage}
+            activePresentationItem={activePresentationItem}
+            activePresentationBeat={activePresentationBeat}
+            onAcknowledgeEclipse={acknowledgeEclipseOverlay}
+            onSkipPresentationStage={skipCurrentPresentationStage}
+            onSkipAllPresentation={skipAllPresentation}
             onPlayAnotherSeed={() => startNewGame(ruleset, `${seed}-next`)}
             onWatchFullReplay={() => {
               setInspectorOpen(true);

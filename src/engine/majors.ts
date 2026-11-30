@@ -2,7 +2,9 @@ import { rankToName, rankToShort } from './cards.js';
 import { makeEvent } from './event-helpers.js';
 import type {
   BoardState,
+  BoardTargetSlot,
   Card,
+  EclipseProvenance,
   EclipseTrophy,
   GameEvent,
   GameOutcome,
@@ -79,6 +81,7 @@ export interface MajorMutableBoard {
   centerAbandoned: boolean;
   abandonedByPlayerId: string | null;
   majorPending: MajorPendingEntry[];
+  readonly provenance?: EclipseProvenance;
   readonly newEvents: GameEvent[];
   readonly nextSeq: () => number;
 }
@@ -145,14 +148,29 @@ function removeCardFromBoardSlot(ctx: MajorMutableBoard, cardId: string): void {
   ctx.majorPending = ctx.majorPending.filter((p) => p.cardId !== cardId);
 }
 
+const DEFAULT_ECLIPSE_PROVENANCE: EclipseProvenance = {
+  triggerKind: 'board_arrival',
+  label: 'Triggered on Board Court arrival'
+};
+
+function findBoardSlotForCard(ctx: MajorMutableBoard, cardId: string): BoardTargetSlot {
+  if (ctx.boardParallel.includes(cardId)) return 'parallel';
+  if (ctx.boardEvent.includes(cardId)) return 'event';
+  if (ctx.boardCenter.includes(cardId)) return 'center';
+  return 'parallel';
+}
+
 function awardClassicEclipse(
   ctx: MajorMutableBoard,
   residentCard: Card,
   arrivingCard: Card,
-  source: string
+  source: string,
+  provenanceOverride?: EclipseProvenance
 ): GameOutcome | undefined {
   const activePlayer = ctx.players[ctx.activePlayerIndex]!;
   const disposition = ctx.ruleset.eclipseCardDisposition ?? 'both_to_veil';
+  const residentSlot = findBoardSlotForCard(ctx, residentCard.id);
+  const provenance = provenanceOverride ?? ctx.provenance ?? DEFAULT_ECLIPSE_PROVENANCE;
 
   removeCardFromBoardSlot(ctx, residentCard.id);
   removeCardFromBoardSlot(ctx, arrivingCard.id);
@@ -215,6 +233,7 @@ function awardClassicEclipse(
       payload: {
         residentCardId: residentCard.id,
         arrivingCardId: arrivingCard.id,
+        residentSlot,
         cardIds: [residentCard.id, arrivingCard.id],
         rank: residentCard.rank,
         courtBonusVP: bonusVP,
@@ -222,7 +241,9 @@ function awardClassicEclipse(
         requiredEclipses: required,
         disposition,
         keptCardIds,
-        trophy
+        veiledCardIds: veiledIds,
+        trophy,
+        provenance
       }
     })
   );
@@ -318,7 +339,7 @@ export function evaluateCombos(ctx: MajorMutableBoard): GameOutcome | undefined 
 
     if (eclipsedPair) {
       const [resident, arriving] = eclipsedPair;
-      const win = awardClassicEclipse(ctx, resident, arriving, 'evaluateCombos');
+      const win = awardClassicEclipse(ctx, resident, arriving, 'evaluateCombos', ctx.provenance);
       if (win) return win;
     }
   }
@@ -391,6 +412,8 @@ export function resolveMajorArrival(
   if (ctx.ruleset.features.eclipse) {
     const partner = findMatchingEclipsePartnerOnBoard(ctx, arrivingCard);
     if (partner) {
+      const partnerSlot = findBoardSlotForCard(ctx, partner.id);
+      const provenance = ctx.provenance ?? DEFAULT_ECLIPSE_PROVENANCE;
       ctx.newEvents.push(
         makeEvent(ctx.nextSeq(), ctx.turn, ctx.round, ctx.phase, ctx.ruleset.version, {
           actor: 'system',
@@ -404,11 +427,13 @@ export function resolveMajorArrival(
             cardId: majorCardId,
             destination: 'parallel',
             courtBonus: arrivingCard.courtBonus ?? null,
-            eclipseMatchWith: partner.id
+            eclipseMatchWith: partner.id,
+            residentSlot: partnerSlot,
+            provenance
           }
         })
       );
-      const outcome = awardClassicEclipse(ctx, partner, arrivingCard, source);
+      const outcome = awardClassicEclipse(ctx, partner, arrivingCard, source, provenance);
       if (outcome) {
         return { status: 'game_over', outcome };
       }

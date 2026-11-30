@@ -182,6 +182,11 @@
   3. Final confirmation of `poker-proto-e-simplified` (2-Slot Sliding-FIFO Parallel + 4 Eclipses + Event-Card Reward + Opposite-Color Aces + Auto-Claim Treasures) vs. 1-Slot LIFO before promoting any default.
 - **Creator Decision:** **`BOUNDARY LOCKED (Veil → Days only); UX Beat Implemented; Full Veil→Days & Candidate Promotion Open for Playtest Sign-Off`**
 
+### `RD-20` — Starting Aces Setup Policy (`startingAceSelection`) `[PROVISIONAL · CONFIGURABLE]`
+- **Policy:** Two-player Classic v2.0.0 presets default to `startingAceSelection: 'random_opposite_color'`, which deterministically deals **1 Black Ace (`Air` or `Fire`)** and **1 Red Ace (`Water` or `Earth`)** from the game seed (randomizing seat order as well) so players encounter all four suits while preserving opposite-color trading asymmetry and exact seed reproducibility.
+- **Configurability:** Exposed in the Rules tab (`Starting Aces Setup Policy`) and visibly badged on the Play Table header (`Aces: Random Opposite-Color` / `Random Distinct` / `Fixed`). Tutorials, legacy presets, and controlled simulation benchmarks can select `'fixed'` or pass explicit `options.startingElements` to `createGame()`.
+- **Creator Decision:** **`PROVISIONAL (configurable in Ruleset & Rules UI; active setup rule displayed on table)`**
+
 ---
 
 ## Gate R5 Decisions — Future Sun/Moon Major Arcana (Deferred Until After R4)

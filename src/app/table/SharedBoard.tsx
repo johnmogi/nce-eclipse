@@ -12,6 +12,8 @@ export function SharedBoard({
   elementalCtx,
   daysBrowserOpen,
   veilTrayOpen,
+  presentationHighlightZone = null,
+  eclipsePairingActive = false,
   onToggleDaysBrowser,
   onToggleVeilTray,
   onClickDaysZone,
@@ -23,6 +25,8 @@ export function SharedBoard({
   elementalCtx: ElementalTargetContext;
   daysBrowserOpen: boolean;
   veilTrayOpen: boolean;
+  presentationHighlightZone?: 'veil' | 'parallel' | 'board' | 'player' | null;
+  eclipsePairingActive?: boolean;
   onToggleDaysBrowser: () => void;
   onToggleVeilTray: () => void;
   onClickDaysZone: () => void;
@@ -228,7 +232,11 @@ export function SharedBoard({
           <div
             className={`board-slot-card ${!view.ruleset.features.majors ? 'slot-parallel' : ''} ${
               parallelClickable ? 'slot-target-eligible' : ''
-            } ${elementalSelection.boardSlots.includes('parallel') ? 'slot-target-selected' : ''}`}
+            } ${elementalSelection.boardSlots.includes('parallel') ? 'slot-target-selected' : ''} ${
+              eclipsePairingActive || presentationHighlightZone === 'parallel'
+                ? 'slot-eclipse-resonance'
+                : ''
+            }`}
             data-testid="board-slot-parallel"
             onClick={parallelClickable ? () => onClickBoardSlot('parallel') : undefined}
             role={parallelClickable ? 'button' : undefined}
@@ -302,7 +310,7 @@ export function SharedBoard({
       <div
         className={`table-zone ${veilHighlighted ? 'zone-target-eligible' : ''} ${
           veilTrayOpen || elementalSelection.veilCardIds.length > 0 ? 'zone-target-selected' : ''
-        }`}
+        } ${presentationHighlightZone === 'veil' ? 'zone-eclipse-highlight' : ''}`}
         data-testid="veil-zone"
         onClick={onToggleVeilTray}
         role="button"

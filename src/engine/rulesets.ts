@@ -129,10 +129,10 @@ export const RULESET_PRESETS: Readonly<Record<string, Ruleset>> = {
   'poker-proto-e-simplified': {
     id: 'poker-proto-e-simplified',
     version: '2.0.0',
-    name: 'Classic Simplified v1.0 Candidate (2-Slot Parallel · 4 Eclipses · Event Reward · Air vs Water)',
+    name: 'Classic Simplified v1.0 Candidate (2-Slot Parallel · 4 Eclipses · Event Reward · Opposite-Color Aces)',
     category: 'prototype',
     description:
-      'Streamlined 48-card playtest candidate combining opposite-color 2P Aces (Air ♠ vs Water ♥) for active Trading Markets, immediate Event-card Reader Rewards (Take <3 / Swap ≥3), auto-claimed Treasures (manual Barriers/Trials), locked Water (Veil → Days shuffled), and a 2-Slot Sliding-FIFO Parallel Dimension calibrated to 4 Eclipses with deliberate Earth Triangulation.',
+      'Streamlined 48-card playtest candidate combining seed-deterministic opposite-color 2P Aces (configurable in Rules or fixed via options.startingElements) for active Trading Markets, immediate Event-card Reader Rewards (Take <3 / Swap ≥3), auto-claimed Treasures (manual Barriers/Trials), locked Water (Veil → Days shuffled), and a 2-Slot Sliding-FIFO Parallel Dimension calibrated to 4 Eclipses with deliberate Earth Triangulation.',
     deckProfile: 'classic-48',
     maxMinorRank: 9,
     includeCourts: true,
@@ -586,6 +586,12 @@ export const RULE_ANNOTATIONS: readonly RuleAnnotation[] = [
     label: 'Simultaneous Evolution Tie-Breaker',
     status: 'provisional',
     note: 'Default: lowest legal rank first, preferring same element on ties.'
+  },
+  {
+    key: 'startingAceSelection',
+    label: 'Starting Aces Setup Policy (2P Classic)',
+    status: 'provisional',
+    note: 'Configurable in Ruleset (startingAceSelection): random_opposite_color (Classic 2P default: 1 random Black + 1 random Red Ace, seed-deterministic), random_distinct (any 2 distinct Aces), or fixed (deterministic seat elements for tutorials and controlled experiments).'
   },
   {
     key: 'triangulationPlacement',

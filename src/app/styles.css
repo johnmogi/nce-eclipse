@@ -1646,8 +1646,8 @@ select {
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: rgba(6, 10, 14, 0.78);
-  backdrop-filter: blur(4px);
+  background: rgba(6, 10, 14, 0.62);
+  backdrop-filter: blur(2px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2150,4 +2150,87 @@ select {
 .bot-recap-text {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Sequential Eclipse Tabletop Presentation */
+.eclipse-stage-banner {
+  border: 1.5px solid rgba(251, 191, 36, 0.6);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.14), rgba(15, 23, 32, 0.92));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 0 24px rgba(245, 158, 11, 0.16);
+}
+
+.eclipse-stage-banner-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.eclipse-stage-headline {
+  font-size: 14px;
+  color: #fde68a;
+}
+
+.eclipse-stage-detail {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.eclipse-step-rail {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 11px;
+}
+
+.eclipse-step-rail-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.eclipse-step-node {
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 32, 0.55);
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.eclipse-step-node.step-done {
+  border-color: rgba(16, 185, 129, 0.45);
+  color: #a7f3d0;
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.eclipse-step-node.step-active {
+  border-color: rgba(251, 191, 36, 0.8);
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.22);
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.28);
+}
+
+.eclipse-step-arrow {
+  color: var(--muted);
+  opacity: 0.7;
+}
+
+.slot-eclipse-resonance {
+  border-color: rgba(251, 191, 36, 0.9) !important;
+  background: radial-gradient(circle at center, rgba(245, 158, 11, 0.24), rgba(15, 23, 32, 0.85)) !important;
+  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.45), 0 0 22px rgba(245, 158, 11, 0.35);
+}
+
+.zone-eclipse-highlight {
+  border-color: rgba(251, 191, 36, 0.85) !important;
+  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.35), 0 0 18px rgba(245, 158, 11, 0.25);
 }

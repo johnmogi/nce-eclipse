@@ -8,6 +8,7 @@ import {
   type InvariantReport,
   type ReaderBonusPolicy,
   type Ruleset,
+  type StartingAceSelectionPolicy,
   type WaterResurfaceDestination
 } from '../../engine/index.js';
 
@@ -15,6 +16,7 @@ export interface RulesDraftState {
   colors: EvolutionColorPolicy;
   jump: number;
   tieBreak: EvolutionTieBreakPolicy;
+  startingAceSelection: StartingAceSelectionPolicy;
   startHand: number;
   maxHand: number;
   preventSetupEvolution: boolean;
@@ -93,6 +95,30 @@ export function RulesView({
               <option value="lowest-rank-same-element">Lowest Rank → Same Element</option>
               <option value="lowest-rank-first">Lowest Rank → Card ID</option>
               <option value="highest-jump-first">Highest Jump First</option>
+            </select>
+          </div>
+
+          <div className="field">
+            <label>Starting Aces Setup Policy (2P Classic · RD-20)</label>
+            <select
+              className="select"
+              data-testid="starting-ace-policy-select"
+              value={draft.startingAceSelection}
+              onChange={(e) =>
+                onChangeDraft({
+                  startingAceSelection: e.target.value as StartingAceSelectionPolicy
+                })
+              }
+            >
+              <option value="random_opposite_color">
+                Random Opposite-Color Aces (1 Black + 1 Red, seed-deterministic)
+              </option>
+              <option value="random_distinct">
+                Random Distinct Aces (Any 2 Elements, seed-deterministic)
+              </option>
+              <option value="fixed">
+                Fixed Preset Aces (Deterministic Per-Seat Assignment)
+              </option>
             </select>
           </div>
 

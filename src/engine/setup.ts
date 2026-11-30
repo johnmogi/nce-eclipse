@@ -269,6 +269,10 @@ export function createGame(
     centerAbandoned: false,
     abandonedByPlayerId: null,
     majorPending: [] as MajorPendingEntry[],
+    provenance: {
+      triggerKind: 'turn_board_setup',
+      label: 'Triggered while setting up the Board'
+    },
     newEvents: events,
     nextSeq
   };

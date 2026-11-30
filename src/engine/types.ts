@@ -30,6 +30,25 @@ export type ElementalActionsPerTurnPolicy = 1 | 2 | 3 | 'unlimited';
 export type AbandonedClaimPolicy = 'free_treasure_legacy' | 'free_no_prep';
 export type MajorDeparturePolicy = 'lifo' | 'fifo';
 export type EclipseCardDisposition = 'both_to_veil' | 'keep_one_beside_ace' | 'keep_pair_beside_ace';
+export type StartingAceSelectionPolicy = 'fixed' | 'random_distinct' | 'random_opposite_color';
+
+export type EclipseTriggerKind =
+  | 'discard_center_replacement'
+  | 'elemental_action'
+  | 'earth_reorder'
+  | 'post_claim_refill'
+  | 'post_abandon_refill'
+  | 'post_reader_reward_refill'
+  | 'claim_abandoned_refill'
+  | 'turn_board_setup'
+  | 'major_contention_resolution'
+  | 'board_arrival';
+
+export interface EclipseProvenance {
+  readonly triggerKind: EclipseTriggerKind;
+  readonly commandType?: Command['type'];
+  readonly label: string;
+}
 
 export type EvolutionColorPolicy = 'same-color' | 'same-element' | 'any';
 export type EvolutionTieBreakPolicy =
@@ -103,7 +122,7 @@ export interface Ruleset {
   readonly includeCourts: boolean;
   readonly playerCount: number;
   readonly defaultStartingElements?: readonly Element[];
-  readonly startingAceSelection?: 'fixed' | 'random_distinct' | 'random_opposite_color';
+  readonly startingAceSelection?: StartingAceSelectionPolicy;
   readonly startingHandSize: number;
   readonly maxHandSize: number;
   readonly unusedAcesInDeck: boolean;
