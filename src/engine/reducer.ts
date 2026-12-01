@@ -3804,10 +3804,11 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
     if (hitFirstEclipse || hitRoundTrigger) {
       const requestedCount = Math.max(0, Math.floor(state.ruleset.catalystCardCount ?? 9));
       const destination = state.ruleset.catalystDestination ?? 'veil';
+      const protectedImmediateCount = Math.min(3, days.length);
       const removedIds: string[] = [];
 
       if (destination === 'veil_minors_only') {
-        for (let i = days.length - 1; i >= 0 && removedIds.length < requestedCount; i--) {
+        for (let i = days.length - 1; i >= protectedImmediateCount && removedIds.length < requestedCount; i--) {
           const cid = days[i]!;
           if (!isMajorCard(state.cards[cid])) {
             days.splice(i, 1);
@@ -3816,7 +3817,8 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
         }
         veil.push(...removedIds);
       } else {
-        const takeCount = Math.min(requestedCount, days.length);
+        const eligibleCount = Math.max(0, days.length - protectedImmediateCount);
+        const takeCount = Math.min(requestedCount, eligibleCount);
         for (let i = 0; i < takeCount; i++) {
           const cid = days.pop()!;
           removedIds.push(cid);
@@ -3830,6 +3832,7 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
 
       catalystTriggered = true;
       const removedMajorCount = removedIds.filter((id) => isMajorCard(state.cards[id])).length;
+      const removedMinorCount = removedIds.length - removedMajorCount;
       const triggerCauseLabel = hitFirstEclipse
         ? 'First Eclipse'
         : `Round ${round} start`;
@@ -3848,7 +3851,10 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
           source: command.type,
           reason: hitFirstEclipse ? 'catalyst-first-eclipse' : `catalyst-round-${round}`,
           visibility: 'public',
-          summary: `⚡ CATALYST (${triggerCauseLabel}): ${removedIds.length} card${removedIds.length === 1 ? '' : 's'} stripped from the bottom of Deck of Days and ${destLabel} (${days.length} cards remain in Days).`,
+          summary:
+            removedIds.length > 0
+              ? `⚡ CATALYST (${triggerCauseLabel}): ${removedIds.length} card${removedIds.length === 1 ? '' : 's'} stripped from the bottom of Deck of Days and ${destLabel} (${days.length} cards remain in Days).`
+              : `⚡ CATALYST (${triggerCauseLabel}): 0 cards stripped (top ${protectedImmediateCount} Immediate Future card${protectedImmediateCount === 1 ? '' : 's'} preserved; ${days.length} remain in Days).`,
           payload: {
             trigger: catalystTrigger,
             cause: hitFirstEclipse ? 'first_eclipse' : 'round_start',
@@ -3856,6 +3862,8 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
             requestedCount,
             removedCount: removedIds.length,
             removedMajorCount,
+            removedMinorCount,
+            protectedImmediateCount,
             remainingDaysCount: days.length
           }
         })

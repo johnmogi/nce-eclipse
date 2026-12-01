@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   checkInvariants,
   cloneRulesetWithOverrides,
+  computeStateHash,
   createGame,
   dispatch,
   isMajorCard,
@@ -130,5 +131,121 @@ describe('Experimental Catalyst System (Configurable Ruleset Pacing Tweak)', () 
       expect(batch.invariantFailures).toBe(0);
       expect(batch.replayFailures).toBe(0);
     }
+  });
+
+  it('5. Regression: shallow Deck of Days strictly preserves top-3 Immediate Future cards (veil and veil_minors_only)', () => {
+    const withCat9 = cloneRulesetWithOverrides(classic, {
+      catalystTrigger: 'first_eclipse',
+      catalystCardCount: 9,
+      catalystDestination: 'veil'
+    });
+
+    // Helper: shrink Days to a shallow depth while maintaining strict 48-card conservation (excess -> Veil)
+    const makeShallowEclipseState = (
+      ruleset: typeof withCat9,
+      keepBelowImmediateCount: number,
+      belowCards?: string[]
+    ): { state: GameState; expectedTop3AfterEclipse: string[]; expectedExcavated: string[] } => {
+      let s = createGame(ruleset, 'v3-e2e-151');
+      s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'bad' });
+      // On v3-e2e-151: days[0] is Q♣ (eclipses Q♦ in Parallel), days[1] is replacement Minor for Center
+      const eclipseCourt = s.days[0]!;
+      const repMinor = s.days[1]!;
+      const protectedTop3 = s.days.slice(2, 5);
+      const restPool = s.days.slice(5);
+      const chosenBelow = belowCards ?? restPool.slice(0, keepBelowImmediateCount);
+      const chosenSet = new Set([eclipseCourt, repMinor, ...protectedTop3, ...chosenBelow]);
+      const movedToVeil = s.days.filter((id) => !chosenSet.has(id));
+
+      const shallowDraft: GameState = {
+        ...s,
+        days: [eclipseCourt, repMinor, ...protectedTop3, ...chosenBelow],
+        veil: [...s.veil, ...movedToVeil]
+      };
+      const shallowState: GameState = {
+        ...shallowDraft,
+        stateHash: computeStateHash(shallowDraft)
+      };
+      expect(checkInvariants(shallowState).ok).toBe(true);
+      return {
+        state: shallowState,
+        expectedTop3AfterEclipse: protectedTop3,
+        expectedExcavated: [...chosenBelow].reverse()
+      };
+    };
+
+    // 5a: 6 cards remain in Days after Eclipse + replacement -> only bottom 3 excavated, top 3 preserved!
+    const caseA = makeShallowEclipseState(withCat9, 3);
+    const afterA = mustDispatch(caseA.state, { type: 'DiscardCenter', playerId: 'p1' });
+    const evA = afterA.events.find((e) => e.type === 'CatalystTriggered');
+    expect(afterA.catalystTriggered).toBe(true);
+    expect(evA?.payload?.removedCount).toBe(3);
+    expect(evA?.payload?.protectedImmediateCount).toBe(3);
+    expect(afterA.days).toEqual(caseA.expectedTop3AfterEclipse);
+    expect(evA?.affectedCardIds).toEqual(caseA.expectedExcavated);
+    expect(checkInvariants(afterA).ok).toBe(true);
+
+    // 5b: Only 3 cards remain in Days after Eclipse + replacement -> 0 cards excavated, all 3 preserved!
+    const caseB = makeShallowEclipseState(withCat9, 0);
+    const afterB = mustDispatch(caseB.state, { type: 'DiscardCenter', playerId: 'p1' });
+    const evB = afterB.events.find((e) => e.type === 'CatalystTriggered');
+    expect(afterB.catalystTriggered).toBe(true);
+    expect(evB?.payload?.removedCount).toBe(0);
+    expect(evB?.payload?.protectedImmediateCount).toBe(3);
+    expect(afterB.days).toEqual(caseB.expectedTop3AfterEclipse);
+    expect(checkInvariants(afterB).ok).toBe(true);
+
+    // 5c: veil_minors_only on shallow Days preserves BOTH top 3 Minors AND any Courts below top 3!
+    const withMinors9 = cloneRulesetWithOverrides(classic, {
+      catalystTrigger: 'first_eclipse',
+      catalystCardCount: 9,
+      catalystDestination: 'veil_minors_only'
+    });
+    const probe = createGame(withMinors9, 'v3-e2e-151');
+    const restAfterTop5 = probe.days.slice(5);
+    const oneCourt = restAfterTop5.find((id) => isMajorCard(probe.cards[id]))!;
+    const twoMinors = restAfterTop5.filter((id) => !isMajorCard(probe.cards[id])).slice(0, 2);
+    const caseC = makeShallowEclipseState(withMinors9, 3, [twoMinors[0]!, oneCourt, twoMinors[1]!]);
+    const afterC = mustDispatch(caseC.state, { type: 'DiscardCenter', playerId: 'p1' });
+    const evC = afterC.events.find((e) => e.type === 'CatalystTriggered');
+    expect(evC?.payload?.removedCount).toBe(2);
+    expect(evC?.payload?.removedMajorCount).toBe(0);
+    expect(afterC.days).toEqual([...caseC.expectedTop3AfterEclipse, oneCourt]);
+    expect(checkInvariants(afterC).ok).toBe(true);
+  });
+
+  it('6. Triggers strictly once on the first Eclipse and never re-triggers on subsequent Eclipses', () => {
+    const withCat3 = cloneRulesetWithOverrides(classic, {
+      catalystTrigger: 'first_eclipse',
+      catalystCardCount: 3,
+      catalystDestination: 'veil'
+    });
+    // Run strategic-tactician on a seed known to form multiple Eclipses (strat-cmp-0008 forms 4 Eclipses)
+    const batch = runSimulationBatch({
+      ruleset: withCat3,
+      runs: 25,
+      seedPrefix: 'strat-cmp',
+      policy: 'strategic-tactician',
+      verifyReplaySample: 10
+    });
+    expect(batch.invariantFailures).toBe(0);
+    expect(batch.replayFailures).toBe(0);
+
+    // Verify directly on a multi-Eclipse seed that CatalystTriggered appears at most once
+    let s = createGame(withCat3, 'v3-e2e-151');
+    s = mustDispatch(s, { type: 'GiveReading', playerId: 'p2', advice: 'bad' });
+    s = mustDispatch(s, { type: 'DiscardCenter', playerId: 'p1' });
+    const catEventsAfter1st = s.events.filter((e) => e.type === 'CatalystTriggered');
+    expect(catEventsAfter1st.length).toBe(1);
+    expect(catEventsAfter1st[0]?.payload?.removedCount).toBe(3);
+
+    // Inject a 2nd Eclipse via Earth peek if available or inspect via 2nd Eclipse in replay
+    // Replay strat-cmp-0008 (which has multiple Eclipses) and confirm exact count === 1
+    const multiRun = batch.sampleRuns.find((r) => r.eclipsesFormed >= 2);
+    expect(multiRun).toBeDefined();
+    const rep = replay(multiRun!.seed, withCat3, multiRun!.commands);
+    expect(rep.ok).toBe(true);
+    const totalCatTriggers = rep.finalState.events.filter((e) => e.type === 'CatalystTriggered').length;
+    expect(totalCatTriggers).toBe(1);
   });
 });
