@@ -1,3 +1,4 @@
+import { areEclipsePair, isMinorCard } from '../engine/cards.js';
 import { isEligibleEvolution } from '../engine/evolution.js';
 import { isMajorCard } from '../engine/majors.js';
 import { evaluateReconciliation, eventCardToReality } from '../engine/reconciliation.js';
@@ -24,7 +25,7 @@ function cardMatchesFutureLineage(
   card: Card,
   ruleset: Ruleset
 ): boolean {
-  if (card.family !== 'classic-number' || !card.color || !card.element) return false;
+  if (!isMinorCard(card) || !card.color || !card.element) return false;
   if (card.rank <= player.lineage.rank) return false;
   if (ruleset.allowedEvolutionColors === 'same-element') {
     return card.element === player.lineage.element;
@@ -187,15 +188,7 @@ function findCheapestLegalSacrifice(
 }
 
 function areEclipsePartners(a: Card | undefined, b: Card | undefined): boolean {
-  if (!a || !b) return false;
-  return (
-    a.family === 'classic-court' &&
-    b.family === 'classic-court' &&
-    a.rank === b.rank &&
-    Boolean(a.color) &&
-    Boolean(b.color) &&
-    a.color !== b.color
-  );
+  return areEclipsePair(a, b);
 }
 
 function getVisibleParallelCourts(view: ProjectedGameView): Card[] {
@@ -427,9 +420,9 @@ function chooseWaterCourtResurface(
 ): Command | null {
   const boardCourts = getVisibleBoardCourts(view);
   const matchingVeilCourts = view.veil.filter(
-    (v) => v.family === 'classic-court' && boardCourts.some((bc) => areEclipsePartners(v, bc))
+    (v) => isMajorCard(v) && boardCourts.some((bc) => areEclipsePartners(v, bc))
   );
-  const anyVeilCourts = view.veil.filter((v) => v.family === 'classic-court');
+  const anyVeilCourts = view.veil.filter((v) => isMajorCard(v));
 
   if (options.requireBoardMatch && matchingVeilCourts.length === 0) {
     return null;
@@ -440,11 +433,11 @@ function chooseWaterCourtResurface(
     if (eligible.length === 0) return [];
     const ranked = [...eligible].sort((a, b) => {
       const score = (c: Card): number => {
-        if (c.family === 'classic-court' && boardCourts.some((bc) => areEclipsePartners(c, bc))) {
+        if (isMajorCard(c) && boardCourts.some((bc) => areEclipsePartners(c, bc))) {
           return 100 + (c.courtBonus ?? 1);
         }
         if (evolvesImmediately(me, c, view.ruleset)) return 60 + c.vp;
-        if (c.family === 'classic-court') return 40 + (c.courtBonus ?? 1);
+        if (isMajorCard(c)) return 40 + (c.courtBonus ?? 1);
         if (cardMatchesFutureLineage(me, c, view.ruleset)) return 25 + c.vp;
         return c.vp;
       };

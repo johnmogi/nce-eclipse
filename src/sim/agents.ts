@@ -1,3 +1,4 @@
+import { isMinorCard } from '../engine/cards.js';
 import {
   computeElementalStrength,
   getAvailableReaderBonusesForTurn
@@ -32,7 +33,7 @@ function cardMatchesFutureLineage(
   card: Card,
   ruleset: Ruleset
 ): boolean {
-  if (card.family !== 'classic-number' || !card.color || !card.element) return false;
+  if (!isMinorCard(card) || !card.color || !card.element) return false;
   if (card.rank <= player.lineage.rank) return false;
   if (ruleset.allowedEvolutionColors === 'same-element') {
     return card.element === player.lineage.element;

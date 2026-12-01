@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildCardCatalog, RULESET_PRESETS } from '../src/engine/index.js';
 import {
+  CARD_BACK_URLS,
   CLASSIC_TO_NEXUS92_SKIN,
   getVisualCardArt,
   NEXUS_92_BY_ID,
@@ -11,8 +12,8 @@ import {
 
 const PUBLIC_DIR = path.resolve(process.cwd(), 'public');
 
-describe('Sun & Moon 92-card art manifest and WebP assets', () => {
-  it('catalogs all 92 Sun & Moon Nexus cards with balanced realms and arcana', () => {
+describe('Low-Poly Sun & Moon 92-card art manifest, painted card backs & WebP assets', () => {
+  it('catalogs all 92 Sun & Moon cards with 20/20 Majors and 36/36 Sunlight Minors illustrated', () => {
     expect(NEXUS_92_CARDS).toHaveLength(92);
 
     const majors = NEXUS_92_CARDS.filter((c) => c.arcana === 'Major');
@@ -25,13 +26,21 @@ describe('Sun & Moon 92-card art manifest and WebP assets', () => {
     expect(sunlight).toHaveLength(46);
     expect(moonlight).toHaveLength(46);
 
-    // Every Sun & Moon Major (20/20) must have compiled artwork.
+    // Every Major (20/20) and every Sunlight card (46/46: 10 Sun Majors + 36 Roses/Vines/Vessels/Crystals) has low-poly art
     expect(majors.every((m) => m.hasArtwork)).toBe(true);
+    expect(sunlight.every((s) => s.hasArtwork)).toBe(true);
   });
 
-  it('has real WebP sm and lg assets on disk for every illustrated card', () => {
+  it('has real WebP painted card backs and sm/lg card assets on disk', () => {
+    for (const [group, url] of Object.entries(CARD_BACK_URLS)) {
+      expect(url, `Back URL for ${group}`).toMatch(/^\/cards\/backs\/.+\.webp$/);
+      const diskPath = path.join(PUBLIC_DIR, url.replace(/^\//, ''));
+      expect(fs.existsSync(diskPath), `Missing back WebP: ${diskPath}`).toBe(true);
+      expect(fs.statSync(diskPath).size).toBeGreaterThan(5_000);
+    }
+
     const illustrated = NEXUS_92_CARDS.filter((c) => c.hasArtwork);
-    expect(illustrated.length).toBeGreaterThanOrEqual(66);
+    expect(illustrated.length).toBeGreaterThanOrEqual(81);
 
     for (const card of illustrated) {
       expect(card.smUrl).toMatch(/^\/cards\/sm\/.+\.webp$/);
@@ -45,20 +54,22 @@ describe('Sun & Moon 92-card art manifest and WebP assets', () => {
     }
   });
 
-  it('maps every 48-card Classic MVP card cleanly, including all 12 Courts to illustrated Majors', () => {
-    const deck = Object.values(buildCardCatalog(RULESET_PRESETS['poker-proto-e']!));
-    expect(deck).toHaveLength(48);
+  it('maps every 48-card Classic MVP card to illustrated low-poly art (48/48) and every 92-card ID directly', () => {
+    const classicDeck = Object.values(buildCardCatalog(RULESET_PRESETS['poker-proto-e']!));
+    expect(classicDeck).toHaveLength(48);
 
-    for (const card of deck) {
+    for (const card of classicDeck) {
       expect(CLASSIC_TO_NEXUS92_SKIN[card.id]).toBeTruthy();
       const art = getVisualCardArt(card.id);
       expect(art).not.toBeNull();
+      expect(art!.hasArtwork).toBe(true);
       expect(NEXUS_92_BY_ID[art!.id]).toBeDefined();
+    }
 
-      if (card.family === 'classic-court') {
-        expect(art!.arcana).toBe('Major');
-        expect(art!.hasArtwork).toBe(true);
-      }
+    const nexus92Deck = Object.values(buildCardCatalog(RULESET_PRESETS['nexus-92-sun-moon']!));
+    expect(nexus92Deck).toHaveLength(92);
+    for (const card of nexus92Deck) {
+      expect(getVisualCardArt(card.id)?.id).toBe(card.id);
     }
   });
 });

@@ -1,3 +1,4 @@
+import { areEclipsePair } from './cards.js';
 import {
   canActivateHandElementalInPhase,
   canSpendReaderBonusInPhase,
@@ -3021,14 +3022,7 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
               for (let j = i + 1; j < simCards.length; j++) {
                 const a = simCards[i]!;
                 const b = simCards[j]!;
-                if (
-                  a.family === 'classic-court' &&
-                  b.family === 'classic-court' &&
-                  a.rank === b.rank &&
-                  a.color &&
-                  b.color &&
-                  a.color !== b.color
-                ) {
+                if (areEclipsePair(a, b)) {
                   formsEclipse = true;
                 }
               }

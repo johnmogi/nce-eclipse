@@ -1,4 +1,5 @@
 import { isEligibleEvolution } from './evolution.js';
+import { isMinorCard } from './cards.js';
 import { makeEvent } from './event-helpers.js';
 import type {
   Card,
@@ -22,7 +23,7 @@ export function isCardObjectivelyHelpful(
   ruleset: Ruleset
 ): boolean {
   if (isEligibleEvolution(recipient.lineage, card, ruleset)) return true;
-  if (card.family !== 'classic-number' || !card.color || !card.element) return false;
+  if (!isMinorCard(card) || !card.color || !card.element) return false;
   if (card.rank <= recipient.lineage.rank) return false;
   if (ruleset.allowedEvolutionColors === 'same-element') {
     return card.element === recipient.lineage.element;

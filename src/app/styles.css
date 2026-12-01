@@ -3001,3 +3001,132 @@ select {
   gap: 16px;
   justify-items: center;
 }
+
+/* ========================================================================= */
+/* LOW-POLY PAINTED CARD BACKS & ABOVE-THE-FOLD BIG-CARD TABLETOP RESCAFFOLD */
+/* ========================================================================= */
+
+.card-back-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+}
+
+.card-back-sun-minor {
+  background: #14223b;
+  border-color: #eab349;
+  color: #ffe399;
+}
+
+.card-back-moon-minor {
+  background: #0d1832;
+  border-color: #8bb4f0;
+  color: #e2eeff;
+}
+
+.tarot-card.tarot-realm-sunlight {
+  border-color: #dfae52;
+}
+
+.tarot-card.tarot-realm-moonlight {
+  border-color: #7ea3d8;
+}
+
+/* Compact Above-the-Fold Tabletop Rhythm (Fits All 5 Big Cards + Action Dock + Hand on 1080p) */
+.app-shell {
+  padding: 8px 16px 18px;
+  gap: 8px;
+}
+
+.table-panel {
+  padding: 10px 14px;
+  gap: 8px;
+}
+
+.player-identity-card {
+  padding: 7px 10px;
+  gap: 5px;
+}
+
+.tarot-size-mini {
+  width: 44px;
+  height: 72px;
+  border-radius: 7px;
+}
+
+.table-zones-big {
+  grid-template-columns: 186px minmax(520px, 1fr) 186px;
+  gap: 10px;
+}
+
+.board-three-slots-big {
+  grid-template-columns: repeat(3, minmax(158px, 1fr));
+  gap: 8px;
+}
+
+.tarot-size-board,
+.card-back-board,
+.tarot-empty-board {
+  width: 150px;
+  height: 250px;
+}
+
+.board-slot-big {
+  padding: 6px 6px 7px;
+  gap: 5px;
+  min-height: 282px;
+}
+
+/* 2-Slot Parallel Dual-Card Fan (stays perfectly symmetrical inside Parallel slot!) */
+.parallel-cards-row {
+  gap: 0;
+}
+
+.parallel-cards-row .tarot-size-sm,
+.parallel-cards-row .card-back-sm {
+  width: 96px;
+  height: 160px;
+}
+
+.parallel-cards-row > *:nth-child(2) {
+  margin-left: -18px;
+  z-index: 2;
+}
+
+.parallel-cards-row > *:hover {
+  z-index: 5;
+}
+
+.turn-stepper {
+  padding: 4px 10px;
+}
+
+.decision-panel,
+.action-stage {
+  padding: 8px 12px;
+}
+
+.hand-area {
+  padding: 8px 12px 10px;
+  gap: 6px;
+}
+
+.hand-cards-tarot {
+  gap: 12px;
+  padding: 6px 4px 2px;
+}
+
+.tarot-size-hand,
+.card-back-hand {
+  width: 138px;
+  height: 230px;
+}
+
+.tarot-card.tarot-size-hand.clickable:hover {
+  transform: translateY(-14px) scale(1.04);
+  z-index: 6;
+}

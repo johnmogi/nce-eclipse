@@ -59,7 +59,7 @@ import {
 
 type ActiveTab = 'play' | 'deck' | 'rules' | 'lab';
 
-const DEFAULT_PRESET_ID = 'poker-proto-e-target-choice';
+const DEFAULT_PRESET_ID = 'nexus-92-sun-moon';
 const DEFAULT_SEED = 'eclipse-me-001';
 const HUMAN_PLAYER_ID = 'p1';
 

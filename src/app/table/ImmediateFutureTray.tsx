@@ -1,5 +1,6 @@
 import {
   ELEMENT_META,
+  isMajorCard,
   type ProjectedGameView,
   type Viewer
 } from '../../engine/index.js';
@@ -100,7 +101,17 @@ export function ImmediateFutureTray({
           <div className="browser-hidden-wrap">
             <CardBack backGroup={item.backGroup} size="sm" />
             <div className="browser-item-meta">
-              {item.backGroup === 'major' ? 'Major back' : 'Minor back'}
+              {item.backGroup === 'sun-major'
+                ? 'Sun Major back'
+                : item.backGroup === 'moon-major'
+                  ? 'Moon Major back'
+                  : item.backGroup === 'major'
+                    ? 'Major back'
+                    : item.backGroup === 'sun-minor'
+                      ? 'Sun Minor back'
+                      : item.backGroup === 'moon-minor'
+                        ? 'Moon Minor back'
+                        : 'Minor back'}
             </div>
           </div>
         ) : (
@@ -112,8 +123,8 @@ export function ImmediateFutureTray({
             <div className="browser-face-glyph">{item.card.shortLabel}</div>
             <div className="browser-item-name">{item.card.label}</div>
             <div className="browser-item-meta">
-              {item.card.family === 'classic-court'
-                ? `Court +${item.card.courtBonus ?? 1}`
+              {isMajorCard(item.card)
+                ? `Major +${item.card.courtBonus ?? 1}`
                 : `${item.card.vp} VP`}
             </div>
           </div>

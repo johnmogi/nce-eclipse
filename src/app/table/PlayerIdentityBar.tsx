@@ -99,6 +99,11 @@ export function PlayerIdentityBar({
                   {isHumanVsBot && p.id !== humanPlayerId ? '🤖' : '👤'}
                 </span>
                 <strong>{getPlayerRoleTitle(p)}</strong>
+                {view.ruleset.deckProfile === 'nexus-92' && (
+                  <span className="badge">
+                    {p.lineage.color === 'red' ? '☀ Sunlight' : '☾ Moonlight'}
+                  </span>
+                )}
               </div>
               <span className={`badge ${statusPill.tone}`}>{statusPill.text}</span>
             </div>

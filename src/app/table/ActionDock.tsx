@@ -884,7 +884,13 @@ export function ActionDock({
                     <div className="earth-pos-label">{slotTitle}</div>
                     <div className="earth-card-face">{card.shortLabel}</div>
                     <div className="card-meta">
-                      {card.label} ({card.family === 'classic-court' ? `Court +${card.courtBonus}` : `${card.vp} VP`})
+                      {card.label} (
+                      {card.family === 'classic-court' ||
+                      card.family === 'sun-major' ||
+                      card.family === 'moon-major'
+                        ? `Major +${card.courtBonus ?? 1}`
+                        : `${card.vp} VP`}
+                      )
                     </div>
                     {earthPeekOrder.length > 1 && canActAsActivePlayer && (
                       <div className="toolbar-group">

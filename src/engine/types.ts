@@ -1,9 +1,25 @@
 export type Element = 'air' | 'fire' | 'water' | 'earth';
 export type Color = 'black' | 'red';
 export type RuleStatus = 'agreed' | 'provisional' | 'open';
-export type CardFamily = 'classic-number' | 'classic-court' | 'sun-major' | 'moon-major';
+export type CardFamily =
+  | 'classic-number'
+  | 'classic-court'
+  | 'sun-minor'
+  | 'moon-minor'
+  | 'sun-major'
+  | 'moon-major';
 export type CardTier = 'low' | 'med' | 'high' | 'court' | 'major';
-export type BackGroup = 'minor' | 'major' | 'sun-major' | 'moon-major';
+export type BackGroup = 'minor' | 'major' | 'sun-minor' | 'moon-minor' | 'sun-major' | 'moon-major';
+export type CardRealm = 'sunlight' | 'moonlight';
+export type NexusLineageSuit =
+  | 'roses'
+  | 'vines'
+  | 'vessels'
+  | 'crystals'
+  | 'air'
+  | 'fire'
+  | 'water'
+  | 'earth';
 export type EventReality = 'treasure' | 'barrier' | 'trial' | 'major_resonance';
 
 export type Zone =
@@ -90,7 +106,7 @@ export type ReaderRewardStatus = 'pending' | 'granted' | 'withheld';
 export interface Card {
   readonly id: string;
   readonly family: CardFamily;
-  readonly rank: number; // 1..9 minor; 11=Prince(J), 12=Queen, 13=King classic court; 0..9 custom major
+  readonly rank: number; // 1..9 minor; 11=Prince(J), 12=Queen, 13=King classic court; 0..9 Sun/Moon major
   readonly label: string;
   readonly shortLabel: string;
   readonly element?: Element;
@@ -100,6 +116,9 @@ export interface Card {
   readonly tier: CardTier;
   readonly backGroup: BackGroup;
   readonly courtBonus?: 1 | 2 | 3;
+  readonly realm?: CardRealm;
+  readonly lineageSuit?: NexusLineageSuit;
+  readonly pairedMajorId?: string;
 }
 
 export interface BoardOccupancyLimits {
@@ -128,7 +147,7 @@ export interface Ruleset {
   readonly category: 'prototype' | 'tutorial';
   readonly description: string;
   readonly tutorialLevel?: string;
-  readonly deckProfile: 'classic-l1-1' | 'classic-36' | 'classic-48';
+  readonly deckProfile: 'classic-l1-1' | 'classic-36' | 'classic-48' | 'nexus-92';
   readonly maxMinorRank: number; // 6 for 1.1/1.2 tutorials, 9 for 1.3 & Poker Prototype
   readonly includeCourts: boolean;
   readonly playerCount: number;

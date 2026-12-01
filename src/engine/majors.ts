@@ -1,4 +1,4 @@
-import { rankToName, rankToShort } from './cards.js';
+import { areEclipsePair, rankToName, rankToShort } from './cards.js';
 import { makeEvent } from './event-helpers.js';
 import type {
   BoardState,
@@ -58,6 +58,11 @@ export function getActiveCourtAuraVP(params: {
     const card = cards[id];
     if (card?.family === 'classic-court' && card.element === player.lineage.element) {
       total += card.courtBonus ?? 1;
+    } else if (
+      (card?.family === 'sun-major' && player.lineage.color === 'red') ||
+      (card?.family === 'moon-major' && player.lineage.color === 'black')
+    ) {
+      total += 1;
     }
   }
   return total;
@@ -199,8 +204,14 @@ function awardClassicEclipse(
 
   const bonusVP = (residentCard.courtBonus ?? 1) as 1 | 2 | 3;
   const existingTrophies = activePlayer.eclipseTrophies ?? [];
-  const rankName = rankToName(residentCard.rank);
-  const rankShort = rankToShort(residentCard.rank);
+  const isSunMoonMajor =
+    residentCard.family === 'sun-major' || residentCard.family === 'moon-major';
+  const rankName = isSunMoonMajor
+    ? `Major ${String(residentCard.rank).padStart(2, '0')}`
+    : rankToName(residentCard.rank);
+  const rankShort = isSunMoonMajor
+    ? `M${String(residentCard.rank).padStart(2, '0')}`
+    : rankToShort(residentCard.rank);
   const trophy: EclipseTrophy = {
     id: `eclipse-t${ctx.turn}-${existingTrophies.length + 1}`,
     rank: residentCard.rank,
@@ -286,7 +297,7 @@ export function findMatchingEclipsePartnerOnBoard(
   ctx: MajorMutableBoard,
   candidate: Card
 ): Card | null {
-  if (candidate.family !== 'classic-court' || !candidate.color) return null;
+  if (!isMajorCard(candidate)) return null;
   const boardMajorIds = [
     ...ctx.boardParallel,
     ...ctx.boardEvent,
@@ -295,12 +306,7 @@ export function findMatchingEclipsePartnerOnBoard(
 
   for (const id of boardMajorIds) {
     const other = ctx.cards[id]!;
-    if (
-      other.family === 'classic-court' &&
-      other.color &&
-      other.rank === candidate.rank &&
-      other.color !== candidate.color
-    ) {
+    if (areEclipsePair(candidate, other)) {
       return other;
     }
   }
@@ -309,13 +315,13 @@ export function findMatchingEclipsePartnerOnBoard(
 
 /**
  * Central combo evaluator: runs after EVERY Board mutation (draws, Earth reorder, elemental actions).
- * 1. Classic Eclipse: opposite-color same-rank Courts simultaneously on the Board.
- * 2. Classic Triangulation: 3 Major Arcana occupying Event + Center + Parallel simultaneously.
+ * 1. Classic / Sun-Moon Eclipse: matching paired Majors simultaneously on the Board.
+ * 2. Triangulation: 3 Major Arcana occupying Event + Center + Parallel simultaneously.
  */
 export function evaluateCombos(ctx: MajorMutableBoard): GameOutcome | undefined {
   const activePlayer = ctx.players[ctx.activePlayerIndex]!;
 
-  // 1. Check Classic Eclipse
+  // 1. Check Eclipse
   if (ctx.ruleset.features.eclipse) {
     const boardMajorIds = [
       ...ctx.boardParallel,
@@ -326,11 +332,9 @@ export function evaluateCombos(ctx: MajorMutableBoard): GameOutcome | undefined 
     let eclipsedPair: [Card, Card] | null = null;
     for (let i = 0; i < boardMajorIds.length && !eclipsedPair; i++) {
       const a = ctx.cards[boardMajorIds[i]!]!;
-      if (a.family !== 'classic-court' || !a.color) continue;
       for (let j = i + 1; j < boardMajorIds.length; j++) {
         const b = ctx.cards[boardMajorIds[j]!]!;
-        if (b.family !== 'classic-court' || !b.color) continue;
-        if (a.rank === b.rank && a.color !== b.color) {
+        if (areEclipsePair(a, b)) {
           eclipsedPair = [a, b];
           break;
         }

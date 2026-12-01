@@ -1,4 +1,4 @@
-import type { Card, CardTier, Color, Element, Ruleset } from './types.js';
+import type { Card, CardTier, Color, Element, NexusLineageSuit, Ruleset } from './types.js';
 
 export interface ElementMeta {
   readonly element: Element;
@@ -116,8 +116,176 @@ export function capEffectiveVP(rawVP: number, maxEffectiveVP: number): {
   return { rawVP, effectiveVP, wasCapped: rawVP > maxEffectiveVP };
 }
 
+export function isMinorCard(card: Card | undefined): boolean {
+  if (!card) return false;
+  return (
+    card.family === 'classic-number' ||
+    card.family === 'sun-minor' ||
+    card.family === 'moon-minor'
+  );
+}
+
+export function areEclipsePair(a: Card | undefined, b: Card | undefined): boolean {
+  if (!a || !b || a.id === b.id) return false;
+  if (a.family === 'classic-court' && b.family === 'classic-court') {
+    return Boolean(a.color && b.color) && a.rank === b.rank && a.color !== b.color;
+  }
+  if (
+    (a.family === 'sun-major' && b.family === 'moon-major') ||
+    (a.family === 'moon-major' && b.family === 'sun-major')
+  ) {
+    return a.rank === b.rank;
+  }
+  return false;
+}
+
+const SUN_MINOR_SUITS: readonly {
+  readonly suit: NexusLineageSuit;
+  readonly label: string;
+  readonly element: Element;
+  readonly symbol: string;
+}[] = [
+  { suit: 'roses', label: 'Roses', element: 'air', symbol: '🌹' },
+  { suit: 'vines', label: 'Vines', element: 'fire', symbol: '🌿' },
+  { suit: 'vessels', label: 'Vessels', element: 'water', symbol: '🏺' },
+  { suit: 'crystals', label: 'Crystals', element: 'earth', symbol: '💎' }
+];
+
+const MOON_MINOR_SUITS: readonly {
+  readonly suit: NexusLineageSuit;
+  readonly label: string;
+  readonly element: Element;
+  readonly symbol: string;
+}[] = [
+  { suit: 'air', label: 'Air', element: 'air', symbol: '♠' },
+  { suit: 'fire', label: 'Fire', element: 'fire', symbol: '♣' },
+  { suit: 'water', label: 'Water', element: 'water', symbol: '♥' },
+  { suit: 'earth', label: 'Earth', element: 'earth', symbol: '♦' }
+];
+
+const NEXUS_92_MAJORS: readonly {
+  readonly rank: number;
+  readonly sunTitle: string;
+  readonly moonTitle: string;
+}[] = [
+  { rank: 0, sunTitle: 'The Sun', moonTitle: 'The Moon' },
+  { rank: 1, sunTitle: 'The Wise', moonTitle: 'The Daydreamer' },
+  { rank: 2, sunTitle: 'The Lucid Dreamer', moonTitle: 'The Sheman' },
+  { rank: 3, sunTitle: 'Connection', moonTitle: 'The Reflection' },
+  { rank: 4, sunTitle: 'The Sunlight House', moonTitle: 'The Split Moon Tower' },
+  { rank: 5, sunTitle: 'The Hidden Garden', moonTitle: 'The Garden Gate' },
+  { rank: 6, sunTitle: 'The Rising Star', moonTitle: 'The Falling Star' },
+  { rank: 7, sunTitle: 'The Tree of Life', moonTitle: 'Decay-Rebirth' },
+  { rank: 8, sunTitle: 'Pangaea', moonTitle: 'The Merkabah' },
+  { rank: 9, sunTitle: 'Dual Harmony', moonTitle: 'The Shekhinah' }
+];
+
+export function getNexus92AceId(realm: 'sunlight' | 'moonlight', element: Element): string {
+  if (realm === 'sunlight') {
+    const entry = SUN_MINOR_SUITS.find((s) => s.element === element)!;
+    return `SUN-${entry.suit.toUpperCase()}-01`;
+  }
+  const entry = MOON_MINOR_SUITS.find((s) => s.element === element)!;
+  return `MOON-${entry.suit.toUpperCase()}-01`;
+}
+
+function buildNexus92Catalog(): Record<string, Card> {
+  const catalog: Record<string, Card> = {};
+
+  // 36 Sunlight Minors (Roses/Air, Vines/Fire, Vessels/Water, Crystals/Earth) — Solar Realm (red)
+  for (const s of SUN_MINOR_SUITS) {
+    for (let rank = 1; rank <= 9; rank++) {
+      const rr = String(rank).padStart(2, '0');
+      const id = `SUN-${s.suit.toUpperCase()}-${rr}`;
+      catalog[id] = {
+        id,
+        family: 'sun-minor',
+        rank,
+        label: `${rankToName(rank)} of ${s.label}`,
+        shortLabel: `${rankToShort(rank)}${s.symbol}`,
+        element: s.element,
+        color: 'red',
+        suitSymbol: s.symbol,
+        vp: rankToVP(rank),
+        tier: rankToTier(rank),
+        backGroup: 'sun-minor',
+        realm: 'sunlight',
+        lineageSuit: s.suit
+      };
+    }
+  }
+
+  // 36 Moonlight Minors (Air, Fire, Water, Earth) — Lunar Realm (black)
+  for (const s of MOON_MINOR_SUITS) {
+    for (let rank = 1; rank <= 9; rank++) {
+      const rr = String(rank).padStart(2, '0');
+      const id = `MOON-${s.suit.toUpperCase()}-${rr}`;
+      catalog[id] = {
+        id,
+        family: 'moon-minor',
+        rank,
+        label: `${rankToName(rank)} of ${s.label}`,
+        shortLabel: `${rankToShort(rank)}${s.symbol}`,
+        element: s.element,
+        color: 'black',
+        suitSymbol: s.symbol,
+        vp: rankToVP(rank),
+        tier: rankToTier(rank),
+        backGroup: 'moon-minor',
+        realm: 'moonlight',
+        lineageSuit: s.suit
+      };
+    }
+  }
+
+  // 20 Paired Sun & Moon Majors (00..09)
+  for (const m of NEXUS_92_MAJORS) {
+    const rr = String(m.rank).padStart(2, '0');
+    const bonus: 1 | 2 | 3 = m.rank <= 3 ? 1 : m.rank <= 6 ? 2 : 3;
+    const sunId = `SUN-MAJ-${rr}`;
+    const moonId = `MOON-MAJ-${rr}`;
+
+    catalog[sunId] = {
+      id: sunId,
+      family: 'sun-major',
+      rank: m.rank,
+      label: m.sunTitle,
+      shortLabel: `${rr}☀`,
+      color: 'red',
+      suitSymbol: '☀',
+      vp: 0,
+      tier: 'major',
+      backGroup: 'sun-major',
+      courtBonus: bonus,
+      realm: 'sunlight',
+      pairedMajorId: moonId
+    };
+
+    catalog[moonId] = {
+      id: moonId,
+      family: 'moon-major',
+      rank: m.rank,
+      label: m.moonTitle,
+      shortLabel: `${rr}☾`,
+      color: 'black',
+      suitSymbol: '☾',
+      vp: 0,
+      tier: 'major',
+      backGroup: 'moon-major',
+      courtBonus: bonus,
+      realm: 'moonlight',
+      pairedMajorId: sunId
+    };
+  }
+
+  return catalog;
+}
+
 /** Build the card catalog strictly matching the active ruleset. */
 export function buildCardCatalog(ruleset: Ruleset): Record<string, Card> {
+  if (ruleset.deckProfile === 'nexus-92') {
+    return buildNexus92Catalog();
+  }
   const catalog: Record<string, Card> = {};
 
   for (const element of ELEMENTS) {

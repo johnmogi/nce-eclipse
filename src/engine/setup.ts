@@ -1,4 +1,4 @@
-import { buildCardCatalog, ELEMENTS } from './cards.js';
+import { buildCardCatalog, ELEMENTS, getNexus92AceId, isMinorCard } from './cards.js';
 import { hasAnyLegalElementalAction } from './elemental-effects.js';
 import {
   applyEvolutionWithEvents,
@@ -77,7 +77,10 @@ export function createGame(
 
   for (let i = 0; i < ruleset.playerCount; i++) {
     const element = chosenElements[i]!;
-    const aceId = `classic-${element}-01`;
+    const aceId =
+      ruleset.deckProfile === 'nexus-92'
+        ? getNexus92AceId(i % 2 === 0 ? 'sunlight' : 'moonlight', element)
+        : `classic-${element}-01`;
     const aceCard = catalog[aceId];
     if (!aceCard || !aceCard.color) {
       throw new Error(`Missing starting Ace "${aceId}" in card catalog`);
@@ -136,7 +139,7 @@ export function createGame(
   for (const id of allCardIds) {
     if (assignedAceIds.has(id) || overriddenSet.has(id)) continue;
     const card = catalog[id]!;
-    if (card.rank === 1 && !ruleset.unusedAcesInDeck) {
+    if (isMinorCard(card) && card.rank === 1 && !ruleset.unusedAcesInDeck) {
       reserve.push(id);
     } else {
       poolToShuffle.push(id);

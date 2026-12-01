@@ -1,3 +1,4 @@
+import { areEclipsePair, isMinorCard } from '../engine/cards.js';
 import { isEligibleEvolution } from '../engine/evolution.js';
 import { dispatch } from '../engine/reducer.js';
 import { evaluateReconciliation, eventCardToReality } from '../engine/reconciliation.js';
@@ -38,7 +39,7 @@ function cardMatchesFutureLineage(
   card: Card,
   ruleset: Ruleset
 ): boolean {
-  if (card.family !== 'classic-number' || !card.color || !card.element) return false;
+  if (!isMinorCard(card) || !card.color || !card.element) return false;
   if (card.rank <= player.lineage.rank) return false;
   if (ruleset.allowedEvolutionColors === 'same-element') {
     return card.element === player.lineage.element;
@@ -400,9 +401,7 @@ export function chooseFairBotCommand(
       let s = (c.courtBonus ?? 1) * 2;
       if (c.element === bot.lineage.element) s += 8;
       // Prefer keeping a Court whose opposite-color match is NOT already buried in the Veil
-      const matchInVeil = view.veil.some(
-        (v) => v.family === 'classic-court' && v.rank === c.rank && v.color !== c.color
-      );
+      const matchInVeil = view.veil.some((v) => areEclipsePair(v, c));
       if (!matchInVeil) s += 3;
       return s;
     };

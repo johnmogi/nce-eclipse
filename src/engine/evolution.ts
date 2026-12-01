@@ -1,3 +1,4 @@
+import { isMinorCard } from './cards.js';
 import type { Card, LineageState, PlayerState, Ruleset } from './types.js';
 
 export interface EvolutionStep {
@@ -19,7 +20,7 @@ export function isEligibleEvolution(
   candidate: Card,
   ruleset: Ruleset
 ): boolean {
-  if (candidate.family !== 'classic-number') return false;
+  if (!isMinorCard(candidate)) return false;
   if (!candidate.element || !candidate.color) return false;
 
   const delta = candidate.rank - lineage.rank;

@@ -1,6 +1,7 @@
-import type {
-  BoardTargetSlot,
-  ProjectedGameView
+import {
+  isMajorCard,
+  type BoardTargetSlot,
+  type ProjectedGameView
 } from '../../engine/index.js';
 import { CardBack } from '../components/CardBack.js';
 import {
@@ -191,7 +192,7 @@ export function SharedBoard({
                     size="board"
                     skin={cardSkin}
                     statusTag={
-                      item.card.family === 'classic-court'
+                      isMajorCard(item.card)
                         ? 'MAJOR RESONANCE'
                         : view.eventReality
                           ? view.eventReality.toUpperCase()
@@ -326,7 +327,7 @@ export function SharedBoard({
                       skin={cardSkin}
                       dormant={dormantSet.has(item.card.id)}
                       statusTag={
-                        item.card.family === 'classic-court'
+                        isMajorCard(item.card)
                           ? renderCourtTag(item.card.id, item.card.courtBonus)
                           : item.privateToReader
                             ? 'NEXT (HIDDEN)'

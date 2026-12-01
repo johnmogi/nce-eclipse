@@ -1,3 +1,4 @@
+import { isMinorCard } from './cards.js';
 import { computeStateHash } from './hash.js';
 import type { GameState } from './types.js';
 
@@ -226,8 +227,8 @@ export function checkInvariants(state: GameState): InvariantReport {
         violations.push('pendingReaderEventReward eventCardId must be revealed in board.event[0]');
       }
       const evCard = state.cards[rew.eventCardId];
-      if (!evCard || evCard.family !== 'classic-number') {
-        violations.push('pendingReaderEventReward must only target a resolved Minor Event card (never a Major Court)');
+      if (!evCard || !isMinorCard(evCard)) {
+        violations.push('pendingReaderEventReward must only target a resolved Minor Event card (never a Major)');
       }
     }
   }

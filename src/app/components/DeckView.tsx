@@ -1,5 +1,11 @@
 import { useMemo, useState } from 'react';
-import { ELEMENT_META, ELEMENTS, type ProjectedGameView, type Viewer } from '../../engine/index.js';
+import {
+  ELEMENT_META,
+  ELEMENTS,
+  isMajorCard,
+  type ProjectedGameView,
+  type Viewer
+} from '../../engine/index.js';
 import { NEXUS_92_CARDS } from '../generated/nexus92Manifest.js';
 import { CardBack } from './CardBack.js';
 import { CardZoomModal } from './CardZoomModal.js';
@@ -77,12 +83,12 @@ export function DeckView({ view, viewer }: { view: ProjectedGameView; viewer: Vi
             </div>
             <div className="backs-showcase-row">
               <div className="back-showcase-item">
-                <CardBack backGroup="minor" size="sm" />
-                <span className="brand-sub">Minor Back</span>
+                <CardBack backGroup="sun-minor" size="sm" />
+                <span className="brand-sub">☀ Sunlight Minor</span>
               </div>
               <div className="back-showcase-item">
-                <CardBack backGroup="major" size="sm" />
-                <span className="brand-sub">Eclipse Major Back</span>
+                <CardBack backGroup="moon-minor" size="sm" />
+                <span className="brand-sub">☾ Moonlight Minor</span>
               </div>
               <div className="back-showcase-item">
                 <CardBack backGroup="sun-major" size="sm" />
@@ -167,9 +173,11 @@ export function DeckView({ view, viewer }: { view: ProjectedGameView; viewer: Vi
               <div className="metric-label">Total Cards</div>
               <div className="metric-value">{view.deckComponents.length}</div>
               <div className="brand-sub">
-                {view.ruleset.includeCourts
-                  ? `4 suits × Ranks A–${view.ruleset.maxMinorRank} + 12 Classic Courts`
-                  : `4 suits × Ranks A–${view.ruleset.maxMinorRank}`}
+                {view.ruleset.deckProfile === 'nexus-92'
+                  ? '36 Sunlight (Roses/Vines/Vessels/Crystals) + 36 Moonlight (Air/Fire/Water/Earth) + 20 Paired Majors'
+                  : view.ruleset.includeCourts
+                    ? `4 suits × Ranks A–${view.ruleset.maxMinorRank} + 12 Classic Courts`
+                    : `4 suits × Ranks A–${view.ruleset.maxMinorRank}`}
               </div>
             </div>
             <div className="metric-box">
@@ -191,37 +199,88 @@ export function DeckView({ view, viewer }: { view: ProjectedGameView; viewer: Vi
             </div>
           </div>
 
-          <div className="deck-matrix">
-            {ELEMENTS.map((el) => {
-              const meta = ELEMENT_META[el];
-              const suitCards = view.deckComponents.filter((d) => d.card.element === el);
-              return (
-                <div key={el} className="suit-column">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <strong>
-                      {meta.suitSymbol} {meta.label} ({meta.classicSuit})
-                    </strong>
-                    <span className="badge">{meta.color}</span>
+          {view.ruleset.deckProfile === 'nexus-92' ? (
+            <div className="deck-matrix">
+              {(
+                [
+                  ['roses', '🌹 Roses (Sun · Air)', 'sunlight'],
+                  ['vines', '🌿 Vines (Sun · Fire)', 'sunlight'],
+                  ['vessels', '🏺 Vessels (Sun · Water)', 'sunlight'],
+                  ['crystals', '💎 Crystals (Sun · Earth)', 'sunlight'],
+                  ['air', '♠ Air (Moon)', 'moonlight'],
+                  ['fire', '♣ Fire (Moon)', 'moonlight'],
+                  ['water', '♥ Water (Moon)', 'moonlight'],
+                  ['earth', '♦ Earth (Moon)', 'moonlight']
+                ] as const
+              ).map(([suit, title, realm]) => {
+                const suitCards = view.deckComponents.filter((d) => d.card.lineageSuit === suit);
+                return (
+                  <div key={suit} className="suit-column">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <strong>{title}</strong>
+                      <span className="badge">{realm === 'sunlight' ? '☀ Sun' : '☾ Moon'}</span>
+                    </div>
+                    {suitCards.map(({ card, knownLocation }) => (
+                      <div key={card.id} className="deck-row">
+                        <span>
+                          <strong>{card.shortLabel}</strong> {card.label} ({card.vp} VP)
+                        </span>
+                        <span className="brand-sub">{knownLocation}</span>
+                      </div>
+                    ))}
                   </div>
-                  <div className="brand-sub">
-                    Beats {ELEMENT_META[meta.beats].label} · Vulnerable to{' '}
-                    {ELEMENT_META[meta.vulnerableTo].label}
-                  </div>
-                  {suitCards.map(({ card, knownLocation }) => (
+                );
+              })}
+              <div className="suit-column">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <strong>☀☾ Sun & Moon Majors (20)</strong>
+                  <span className="badge badge-ok">10 Eclipse Pairs</span>
+                </div>
+                {view.deckComponents
+                  .filter((d) => isMajorCard(d.card))
+                  .map(({ card, knownLocation }) => (
                     <div key={card.id} className="deck-row">
                       <span>
-                        <strong>{card.shortLabel}</strong> {card.label}{' '}
-                        {card.family === 'classic-court'
-                          ? `(Major · +${card.courtBonus ?? 1} Court)`
-                          : `(${card.vp} VP)`}
+                        <strong>{card.shortLabel}</strong> {card.label} (+{card.courtBonus ?? 1})
                       </span>
                       <span className="brand-sub">{knownLocation}</span>
                     </div>
                   ))}
-                </div>
-              );
-            })}
-          </div>
+              </div>
+            </div>
+          ) : (
+            <div className="deck-matrix">
+              {ELEMENTS.map((el) => {
+                const meta = ELEMENT_META[el];
+                const suitCards = view.deckComponents.filter((d) => d.card.element === el);
+                return (
+                  <div key={el} className="suit-column">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <strong>
+                        {meta.suitSymbol} {meta.label} ({meta.classicSuit})
+                      </strong>
+                      <span className="badge">{meta.color}</span>
+                    </div>
+                    <div className="brand-sub">
+                      Beats {ELEMENT_META[meta.beats].label} · Vulnerable to{' '}
+                      {ELEMENT_META[meta.vulnerableTo].label}
+                    </div>
+                    {suitCards.map(({ card, knownLocation }) => (
+                      <div key={card.id} className="deck-row">
+                        <span>
+                          <strong>{card.shortLabel}</strong> {card.label}{' '}
+                          {isMajorCard(card)
+                            ? `(Major · +${card.courtBonus ?? 1})`
+                            : `(${card.vp} VP)`}
+                        </span>
+                        <span className="brand-sub">{knownLocation}</span>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </>
       )}
     </section>

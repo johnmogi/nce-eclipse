@@ -1,4 +1,4 @@
-import { ELEMENT_META, type Card, type Element } from '../../engine/index.js';
+import { ELEMENT_META, isMajorCard, type Card, type Element } from '../../engine/index.js';
 import { getVisualCardArt, type Nexus92CardMeta } from '../generated/nexus92Manifest.js';
 
 export type TarotCardSize = 'mini' | 'sm' | 'hand' | 'board' | 'spotlight' | 'gallery';
@@ -68,10 +68,10 @@ export function buildZoomPayloadFromEngineCard(card: Card): ZoomInspectPayload {
     color: card.color,
     vp: card.vp,
     courtBonus: card.courtBonus,
-    deck: art?.deck,
-    arcana: art?.arcana ?? (card.family === 'classic-court' ? 'Major' : 'Minor'),
-    lineage: art?.lineage,
-    pairedCard: art?.pairedCard,
+    deck: card.realm ?? art?.deck,
+    arcana: art?.arcana ?? (isMajorCard(card) ? 'Major' : 'Minor'),
+    lineage: card.lineageSuit ?? art?.lineage,
+    pairedCard: card.pairedMajorId ?? art?.pairedCard,
     coreMeaning: art?.coreMeaning,
     lgUrl: art?.lgUrl ?? null,
     smUrl: art?.smUrl ?? null,
@@ -138,15 +138,11 @@ export function TarotCard({
   const art = masterMeta ?? (card ? getVisualCardArt(card.id) : null);
   const showArt = skin === 'illustrated' && Boolean(art?.hasArtwork && art.smUrl);
 
-  const isMajor =
-    card?.family === 'classic-court' ||
-    card?.family === 'sun-major' ||
-    card?.family === 'moon-major' ||
-    art?.arcana === 'Major';
+  const isMajor = isMajorCard(card) || art?.arcana === 'Major';
 
   const element = card?.element ?? art?.element ?? null;
   const elMeta = element ? ELEMENT_META[element] : null;
-  const deck = art?.deck ?? (card?.color === 'red' ? 'sunlight' : 'moonlight');
+  const deck = card?.realm ?? art?.deck ?? (card?.color === 'red' ? 'sunlight' : 'moonlight');
   const colorClass = card?.color === 'red' || deck === 'sunlight' ? 'color-red' : 'color-black';
 
   const shortGlyph =
@@ -157,16 +153,21 @@ export function TarotCard({
         : `${art.rank === 1 ? 'A' : art.rank}${elMeta?.suitSymbol ?? ''}`
       : '?');
 
-  const bottomTitle =
-    skin === 'illustrated' && art
+  const isNativeNexusCard = Boolean(
+    card && (card.family === 'sun-minor' || card.family === 'moon-minor' || card.family === 'sun-major' || card.family === 'moon-major')
+  );
+
+  const bottomTitle = isNativeNexusCard
+    ? card!.label
+    : skin === 'illustrated' && art
       ? art.printedTitle
       : card?.label ?? art?.printedTitle ?? '';
 
   const vpOrAuraLabel =
     selectionOrder !== undefined
       ? `#${selectionOrder}`
-      : card?.family === 'classic-court'
-        ? `+${card.courtBonus ?? 1}`
+      : isMajorCard(card)
+        ? `+${card?.courtBonus ?? 1}`
         : card
           ? `${card.vp} VP`
           : art?.arcana === 'Major'
@@ -264,13 +265,16 @@ export function TarotCard({
       <div className="tarot-bottom-scrim">
         {statusTag && <div className="tarot-status-tag">{statusTag}</div>}
         <div className="tarot-title-line">{bottomTitle}</div>
-        {size !== 'mini' && card && skin === 'illustrated' && art && (
+        {size !== 'mini' && isNativeNexusCard && subtitle && (
+          <div className="tarot-sub-line">{subtitle}</div>
+        )}
+        {size !== 'mini' && !isNativeNexusCard && card && skin === 'illustrated' && art && (
           <div className="tarot-sub-line">
             {card.label}
             {subtitle ? ` · ${subtitle}` : ''}
           </div>
         )}
-        {size !== 'mini' && (!card || skin !== 'illustrated') && subtitle && (
+        {size !== 'mini' && !isNativeNexusCard && (!card || skin !== 'illustrated') && subtitle && (
           <div className="tarot-sub-line">{subtitle}</div>
         )}
       </div>
