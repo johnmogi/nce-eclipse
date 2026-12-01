@@ -26,9 +26,10 @@ describe('Low-Poly Sun & Moon 92-card art manifest, painted card backs & WebP as
     expect(sunlight).toHaveLength(46);
     expect(moonlight).toHaveLength(46);
 
-    // Every Major (20/20) and every Sunlight card (46/46: 10 Sun Majors + 36 Roses/Vines/Vessels/Crystals) has low-poly art
+    // Every single card in the 92-card Sun & Moon Master Deck (20/20 Majors + 72/72 Minors) has low-poly art!
     expect(majors.every((m) => m.hasArtwork)).toBe(true);
     expect(sunlight.every((s) => s.hasArtwork)).toBe(true);
+    expect(moonlight.every((m) => m.hasArtwork)).toBe(true);
   });
 
   it('has real WebP painted card backs and sm/lg card assets on disk', () => {
@@ -40,7 +41,7 @@ describe('Low-Poly Sun & Moon 92-card art manifest, painted card backs & WebP as
     }
 
     const illustrated = NEXUS_92_CARDS.filter((c) => c.hasArtwork);
-    expect(illustrated.length).toBeGreaterThanOrEqual(81);
+    expect(illustrated).toHaveLength(92);
 
     for (const card of illustrated) {
       expect(card.smUrl).toMatch(/^\/cards\/sm\/.+\.webp$/);

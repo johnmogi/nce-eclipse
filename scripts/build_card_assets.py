@@ -5,8 +5,8 @@ Deterministic Low-Poly Sun & Moon 92-Card WebP Compiler & Manifest Generator.
 Designated Source: C:/P6/lowpoly
   - 01-majors/                 -> 20/20 Sun & Moon Majors
   - 02-minors-sun/             -> 36/36 Sunlight Minors (Roses, Vines, Vessels, Crystals)
-  - 03-minors-moon/            -> Moonlight Minors (Air 9/9, Earth 9/9, Fire 6/9)
-  - 04-card-backs-and-frames/  -> 4 Real Painted Card Backs + Ace of Water low-poly front
+  - 03-minors-moon/            -> Moonlight Minors (Air, Earth, Fire, Water: 9/9 each)
+  - 04-card-backs-and-frames/  -> 4 Real Painted Card Backs
 
 Outputs:
   - public/cards/backs/*.webp  (360px wide WebP real painted card backs)
@@ -63,15 +63,26 @@ MAJOR_EXACT: dict[str, str] = {
     "MOON-MAJ-09": "moonlight-major-09-the-shechina-final-particle-recovered-canon-candidate-01.png",
 }
 
-# Verified low-poly Moon Fire & Water exact picks from 03-minors-moon/fire & 04-card-backs-and-frames
+# Curated low-poly Moon Fire & Water picks from 03-minors-moon/
 MOON_EXACT: dict[str, Path] = {
     "MOON-FIRE-01": MOON_MINORS_DIR / "fire" / "call_gXE6UStEQaYlI2sH9GEpuNIp.png",
     "MOON-FIRE-02": MOON_MINORS_DIR / "fire" / "call_4JRIMBVSOf0eL64O797pdBvk.png",
     "MOON-FIRE-03": MOON_MINORS_DIR / "fire" / "call_ifu5gXWbKsaVYOS2AG7fhqoM.png",
     "MOON-FIRE-04": MOON_MINORS_DIR / "fire" / "call_p0I6naU2REApOPYXasQzo6aE.png",
+    "MOON-FIRE-05": MOON_MINORS_DIR / "fire" / "05-five-of-fire-art.png",
     "MOON-FIRE-06": MOON_MINORS_DIR / "fire" / "call_83AndU0FN2SAhoGlgoF2U3Ao.png",
+    "MOON-FIRE-07": MOON_MINORS_DIR / "fire" / "07-seven-of-fire-art.png",
+    "MOON-FIRE-08": MOON_MINORS_DIR / "fire" / "08-eight-of-fire-art.png",
     "MOON-FIRE-09": MOON_MINORS_DIR / "fire" / "call_pvVDhhLFJDh6YymcRW8eBO1H.png",
-    "MOON-WATER-01": BACKS_DIR / "07-ace-of-water-moonlight-minor-card-front-candidate-01.png",
+    "MOON-WATER-01": MOON_MINORS_DIR / "water" / "01-ace-of-water-art.png",
+    "MOON-WATER-02": MOON_MINORS_DIR / "water" / "02-two-of-water-art.png",
+    "MOON-WATER-03": MOON_MINORS_DIR / "water" / "03-prince-of-water-art.png",
+    "MOON-WATER-04": MOON_MINORS_DIR / "water" / "04-four-of-water-art.png",
+    "MOON-WATER-05": MOON_MINORS_DIR / "water" / "05-five-of-water-art.png",
+    "MOON-WATER-06": MOON_MINORS_DIR / "water" / "06-queen-of-water-art.png",
+    "MOON-WATER-07": MOON_MINORS_DIR / "water" / "07-seven-of-water-art.png",
+    "MOON-WATER-08": MOON_MINORS_DIR / "water" / "08-eight-of-water-art.png",
+    "MOON-WATER-09": MOON_MINORS_DIR / "water" / "09-king-of-water-art.png",
 }
 
 CARD_BACK_SOURCES: dict[str, Path] = {
@@ -158,6 +169,14 @@ def find_lowpoly_source(cid: str, deck: str, arcana: str, lineage: str, rank: in
                 [
                     rf"^moon-earth-{rr}-.*human-canon-candidate-01\.png$",
                     rf"^{rr}-.*-replacement-candidate\.png$",
+                    rf"^{rr}-.*-art\.png$",
+                ],
+            )
+        if lin in ("fire", "water"):
+            return pick_best_from_folder(
+                folder,
+                [
+                    rf"^moon-{lin}-{rr}-.*candidate.*\.png$",
                     rf"^{rr}-.*-art\.png$",
                 ],
             )

@@ -1143,10 +1143,10 @@ export const NEXUS_92_CARDS: readonly Nexus92CardMeta[] = [
     "pairedCard": "SUN-VINES-05",
     "lifecycle": "STUB",
     "coreMeaning": "unresolved",
-    "hasArtwork": false,
-    "smUrl": null,
-    "lgUrl": null,
-    "sourceFile": null
+    "hasArtwork": true,
+    "smUrl": "/cards/sm/moon-fire-05.webp",
+    "lgUrl": "/cards/lg/moon-fire-05.webp",
+    "sourceFile": "05-five-of-fire-art.png"
   },
   {
     "id": "MOON-FIRE-06",
@@ -1175,10 +1175,10 @@ export const NEXUS_92_CARDS: readonly Nexus92CardMeta[] = [
     "pairedCard": "SUN-VINES-07",
     "lifecycle": "STUB",
     "coreMeaning": "unresolved",
-    "hasArtwork": false,
-    "smUrl": null,
-    "lgUrl": null,
-    "sourceFile": null
+    "hasArtwork": true,
+    "smUrl": "/cards/sm/moon-fire-07.webp",
+    "lgUrl": "/cards/lg/moon-fire-07.webp",
+    "sourceFile": "07-seven-of-fire-art.png"
   },
   {
     "id": "MOON-FIRE-08",
@@ -1191,10 +1191,10 @@ export const NEXUS_92_CARDS: readonly Nexus92CardMeta[] = [
     "pairedCard": "SUN-VINES-08",
     "lifecycle": "STUB",
     "coreMeaning": "unresolved",
-    "hasArtwork": false,
-    "smUrl": null,
-    "lgUrl": null,
-    "sourceFile": null
+    "hasArtwork": true,
+    "smUrl": "/cards/sm/moon-fire-08.webp",
+    "lgUrl": "/cards/lg/moon-fire-08.webp",
+    "sourceFile": "08-eight-of-fire-art.png"
   },
   {
     "id": "MOON-FIRE-09",
@@ -1226,7 +1226,7 @@ export const NEXUS_92_CARDS: readonly Nexus92CardMeta[] = [
     "hasArtwork": true,
     "smUrl": "/cards/sm/moon-water-01.webp",
     "lgUrl": "/cards/lg/moon-water-01.webp",
-    "sourceFile": "07-ace-of-water-moonlight-minor-card-front-candidate-01.png"
+    "sourceFile": "01-ace-of-water-art.png"
   },
   {
     "id": "MOON-WATER-02",
@@ -1239,10 +1239,10 @@ export const NEXUS_92_CARDS: readonly Nexus92CardMeta[] = [
     "pairedCard": "SUN-VESSELS-02",
     "lifecycle": "STUB",
     "coreMeaning": "unresolved",
-    "hasArtwork": false,
-    "smUrl": null,
-    "lgUrl": null,
-    "sourceFile": null
+    "hasArtwork": true,
+    "smUrl": "/cards/sm/moon-water-02.webp",
+    "lgUrl": "/cards/lg/moon-water-02.webp",
+    "sourceFile": "02-two-of-water-art.png"
   },
   {
     "id": "MOON-WATER-03",
@@ -1255,10 +1255,10 @@ export const NEXUS_92_CARDS: readonly Nexus92CardMeta[] = [
     "pairedCard": "SUN-VESSELS-03",
     "lifecycle": "STUB",
     "coreMeaning": "unresolved",
-    "hasArtwork": false,
-    "smUrl": null,
-    "lgUrl": null,
-    "sourceFile": null
+    "hasArtwork": true,
+    "smUrl": "/cards/sm/moon-water-03.webp",
+    "lgUrl": "/cards/lg/moon-water-03.webp",
+    "sourceFile": "03-prince-of-water-art.png"
   },
   {
     "id": "MOON-WATER-04",
@@ -1271,10 +1271,10 @@ export const NEXUS_92_CARDS: readonly Nexus92CardMeta[] = [
     "pairedCard": "SUN-VESSELS-04",
     "lifecycle": "STUB",
     "coreMeaning": "unresolved",
-    "hasArtwork": false,
-    "smUrl": null,
-    "lgUrl": null,
-    "sourceFile": null
+    "hasArtwork": true,
+    "smUrl": "/cards/sm/moon-water-04.webp",
+    "lgUrl": "/cards/lg/moon-water-04.webp",
+    "sourceFile": "04-four-of-water-art.png"
   },
   {
     "id": "MOON-WATER-05",
@@ -1287,10 +1287,10 @@ export const NEXUS_92_CARDS: readonly Nexus92CardMeta[] = [
     "pairedCard": "SUN-VESSELS-05",
     "lifecycle": "STUB",
     "coreMeaning": "unresolved",
-    "hasArtwork": false,
-    "smUrl": null,
-    "lgUrl": null,
-    "sourceFile": null
+    "hasArtwork": true,
+    "smUrl": "/cards/sm/moon-water-05.webp",
+    "lgUrl": "/cards/lg/moon-water-05.webp",
+    "sourceFile": "05-five-of-water-art.png"
   },
   {
     "id": "MOON-WATER-06",
@@ -1303,10 +1303,10 @@ export const NEXUS_92_CARDS: readonly Nexus92CardMeta[] = [
     "pairedCard": "SUN-VESSELS-06",
     "lifecycle": "STUB",
     "coreMeaning": "unresolved",
-    "hasArtwork": false,
-    "smUrl": null,
-    "lgUrl": null,
-    "sourceFile": null
+    "hasArtwork": true,
+    "smUrl": "/cards/sm/moon-water-06.webp",
+    "lgUrl": "/cards/lg/moon-water-06.webp",
+    "sourceFile": "06-queen-of-water-art.png"
   },
   {
     "id": "MOON-WATER-07",
@@ -1319,10 +1319,10 @@ export const NEXUS_92_CARDS: readonly Nexus92CardMeta[] = [
     "pairedCard": "SUN-VESSELS-07",
     "lifecycle": "STUB",
     "coreMeaning": "unresolved",
-    "hasArtwork": false,
-    "smUrl": null,
-    "lgUrl": null,
-    "sourceFile": null
+    "hasArtwork": true,
+    "smUrl": "/cards/sm/moon-water-07.webp",
+    "lgUrl": "/cards/lg/moon-water-07.webp",
+    "sourceFile": "07-seven-of-water-art.png"
   },
   {
     "id": "MOON-WATER-08",
@@ -1335,10 +1335,10 @@ export const NEXUS_92_CARDS: readonly Nexus92CardMeta[] = [
     "pairedCard": "SUN-VESSELS-08",
     "lifecycle": "STUB",
     "coreMeaning": "unresolved",
-    "hasArtwork": false,
-    "smUrl": null,
-    "lgUrl": null,
-    "sourceFile": null
+    "hasArtwork": true,
+    "smUrl": "/cards/sm/moon-water-08.webp",
+    "lgUrl": "/cards/lg/moon-water-08.webp",
+    "sourceFile": "08-eight-of-water-art.png"
   },
   {
     "id": "MOON-WATER-09",
@@ -1351,10 +1351,10 @@ export const NEXUS_92_CARDS: readonly Nexus92CardMeta[] = [
     "pairedCard": "SUN-VESSELS-09",
     "lifecycle": "STUB",
     "coreMeaning": "unresolved",
-    "hasArtwork": false,
-    "smUrl": null,
-    "lgUrl": null,
-    "sourceFile": null
+    "hasArtwork": true,
+    "smUrl": "/cards/sm/moon-water-09.webp",
+    "lgUrl": "/cards/lg/moon-water-09.webp",
+    "sourceFile": "09-king-of-water-art.png"
   },
   {
     "id": "MOON-EARTH-01",
@@ -1524,7 +1524,7 @@ export const CLASSIC_TO_NEXUS92_SKIN: Readonly<Record<string, string>> = {
   "classic-water-04": "SUN-VESSELS-04",
   "classic-earth-04": "SUN-CRYSTALS-04",
   "classic-air-05": "MOON-AIR-05",
-  "classic-fire-05": "SUN-VINES-05",
+  "classic-fire-05": "MOON-FIRE-05",
   "classic-water-05": "SUN-VESSELS-05",
   "classic-earth-05": "SUN-CRYSTALS-05",
   "classic-air-06": "MOON-AIR-06",
@@ -1532,11 +1532,11 @@ export const CLASSIC_TO_NEXUS92_SKIN: Readonly<Record<string, string>> = {
   "classic-water-06": "SUN-VESSELS-06",
   "classic-earth-06": "SUN-CRYSTALS-06",
   "classic-air-07": "MOON-AIR-07",
-  "classic-fire-07": "SUN-VINES-07",
+  "classic-fire-07": "MOON-FIRE-07",
   "classic-water-07": "SUN-VESSELS-07",
   "classic-earth-07": "SUN-CRYSTALS-07",
   "classic-air-08": "MOON-AIR-08",
-  "classic-fire-08": "SUN-VINES-08",
+  "classic-fire-08": "MOON-FIRE-08",
   "classic-water-08": "SUN-VESSELS-08",
   "classic-earth-08": "SUN-CRYSTALS-08",
   "classic-air-09": "MOON-AIR-09",
