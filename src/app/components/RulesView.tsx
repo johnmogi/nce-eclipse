@@ -1,5 +1,7 @@
 import {
   RULE_ANNOTATIONS,
+  type CatalystDestinationPolicy,
+  type CatalystTriggerPolicy,
   type ElementalActionsPerTurnPolicy,
   type ElementalTimingPolicy,
   type EvolutionColorPolicy,
@@ -17,6 +19,9 @@ export interface RulesDraftState {
   jump: number;
   tieBreak: EvolutionTieBreakPolicy;
   startingAceSelection: StartingAceSelectionPolicy;
+  catalystTrigger: CatalystTriggerPolicy;
+  catalystCardCount: number;
+  catalystDestination: CatalystDestinationPolicy;
   startHand: number;
   maxHand: number;
   preventSetupEvolution: boolean;
@@ -338,6 +343,57 @@ export function RulesView({
               <option value="off">Off (Canonical v0.2)</option>
               <option value="on">On (Experimental Color/Tier hints)</option>
             </select>
+          </div>
+
+          <div className="field">
+            <label>Catalyst Trigger (Experimental Pacing)</label>
+            <select
+              className="select"
+              data-testid="catalyst-trigger-select"
+              value={draft.catalystTrigger}
+              onChange={(e) =>
+                onChangeDraft({ catalystTrigger: e.target.value as CatalystTriggerPolicy })
+              }
+            >
+              <option value="off">Off (Default — Full Deck Runway)</option>
+              <option value="first_eclipse">First Eclipse (Accelerate on 1st Eclipse)</option>
+              <option value="round_2_start">Start of Round 2 (Fixed Early Clock)</option>
+              <option value="round_3_start">Start of Round 3 (Fixed Mid-Game Clock)</option>
+              <option value="first_eclipse_or_round_3">
+                First Eclipse OR Start of Round 3 (Hybrid)
+              </option>
+            </select>
+          </div>
+
+          <div className="field">
+            <label>Catalyst Cards Removed / Destination</label>
+            <div className="toolbar-group">
+              <input
+                className="input"
+                data-testid="catalyst-count-input"
+                style={{ width: 68 }}
+                type="number"
+                min={0}
+                max={20}
+                value={draft.catalystCardCount}
+                onChange={(e) => onChangeDraft({ catalystCardCount: Number(e.target.value) })}
+                title="Number of cards removed from the bottom of Deck of Days when Catalyst fires"
+              />
+              <select
+                className="select"
+                data-testid="catalyst-destination-select"
+                value={draft.catalystDestination}
+                onChange={(e) =>
+                  onChangeDraft({
+                    catalystDestination: e.target.value as CatalystDestinationPolicy
+                  })
+                }
+              >
+                <option value="veil">To Veil (Face-Up · Water Eligible)</option>
+                <option value="veil_minors_only">To Veil — Minors Only (Keep Courts in Days)</option>
+                <option value="exile">Exile (Out of Play · Reserve)</option>
+              </select>
+            </div>
           </div>
 
           <div className="field">

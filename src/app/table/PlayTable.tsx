@@ -336,6 +336,7 @@ export function PlayTable({
       const ev = view.events[i]!;
       if (
         ev.type === 'ElementalEffectResolved' ||
+        ev.type === 'CatalystTriggered' ||
         ev.type === 'TreasureClaimed' ||
         ev.type === 'AbandonedCardClaimed' ||
         ev.type === 'AbandonedCardDeclined' ||
@@ -412,6 +413,25 @@ export function PlayTable({
           >
             {formatStartingAcePolicyLabel(view.ruleset.startingAceSelection)}
           </span>
+          {view.ruleset.catalystTrigger && view.ruleset.catalystTrigger !== 'off' && (
+            <span
+              className={`badge ${view.catalystTriggered ? 'badge-warn' : ''}`}
+              data-testid="catalyst-status-badge"
+              title="Experimental Catalyst pacing setting (configurable in Rules)"
+            >
+              {view.catalystTriggered
+                ? `⚡ Catalyst Fired (-${view.ruleset.catalystCardCount ?? 9})`
+                : `⚡ Catalyst: ${
+                    view.ruleset.catalystTrigger === 'first_eclipse'
+                      ? '1st Eclipse'
+                      : view.ruleset.catalystTrigger === 'round_2_start'
+                        ? 'Round 2'
+                        : view.ruleset.catalystTrigger === 'round_3_start'
+                          ? 'Round 3'
+                          : '1st Eclipse / R3'
+                  } (-${view.ruleset.catalystCardCount ?? 9})`}
+            </span>
+          )}
           {viewer.role === 'admin' && (
             <span className="badge badge-warn">Admin God Mode (Inspector)</span>
           )}

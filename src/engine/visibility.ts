@@ -301,7 +301,18 @@ function buildDeckComponents(
   });
 
   state.reserve.forEach((id) => {
-    locationById.set(id, isAdmin ? 'Reserve (Unused Ace)' : 'Unused Ace (Out of Play)');
+    const card = state.cards[id];
+    const isAce = card?.rank === 1;
+    locationById.set(
+      id,
+      isAdmin
+        ? isAce
+          ? 'Reserve (Unused Ace)'
+          : 'Reserve (Catalyst Exiled)'
+        : isAce
+          ? 'Unused Ace (Out of Play)'
+          : 'Deck / Hidden'
+    );
   });
 
   return state.deckCardIds.map((id) => {
@@ -657,6 +668,7 @@ function buildOrderedZoneItems(params: {
     veilBrowserItems,
     reserveCount: state.reserve.length,
     reserveCards: isAdmin ? mapCardIds(state.reserve, state.cards) : null,
+    catalystTriggered: Boolean(state.catalystTriggered),
     eventRevealed: state.eventRevealed,
     eventReality,
     centerRevealed: state.centerRevealed,

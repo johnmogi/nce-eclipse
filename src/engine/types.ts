@@ -34,6 +34,13 @@ export type AbandonedClaimPolicy = 'free_treasure_legacy' | 'free_no_prep';
 export type MajorDeparturePolicy = 'lifo' | 'fifo';
 export type EclipseCardDisposition = 'both_to_veil' | 'keep_one_beside_ace' | 'keep_pair_beside_ace';
 export type StartingAceSelectionPolicy = 'fixed' | 'random_distinct' | 'random_opposite_color';
+export type CatalystTriggerPolicy =
+  | 'off'
+  | 'first_eclipse'
+  | 'round_2_start'
+  | 'round_3_start'
+  | 'first_eclipse_or_round_3';
+export type CatalystDestinationPolicy = 'veil' | 'exile' | 'veil_minors_only';
 
 export type EclipseTriggerKind =
   | 'discard_center_replacement'
@@ -162,6 +169,9 @@ export interface Ruleset {
   readonly autoClaimTreasures?: boolean; // RD-16 Option B: auto-claim zero-decision Treasures (7-9) while keeping Barriers/Trials manual
   readonly immediateBoardRefillOnClaim?: boolean; // Immediately slide/refill vacated Center/Event slots on active player's turn (can trigger Eclipses)
   readonly eclipseCardDisposition?: EclipseCardDisposition; // Default 'both_to_veil' + persistent trophy beside Ace
+  readonly catalystTrigger?: CatalystTriggerPolicy; // Experimental pacing tweak (default 'off'): trims Deck of Days on trigger
+  readonly catalystCardCount?: number; // Number of cards removed from bottom of Days when Catalyst triggers (default 9)
+  readonly catalystDestination?: CatalystDestinationPolicy; // Where Catalyst-removed cards go: 'veil' | 'exile' | 'veil_minors_only'
   readonly l11TargetRank: number; // 0 = play until Days exhausted
   readonly stopOnTargetRank: boolean;
   readonly boardOccupancyLimits: BoardOccupancyLimits;
@@ -446,6 +456,7 @@ export type GameEventType =
   | 'MajorContentionPaused'
   | 'MajorContentionResolved'
   | 'EclipseFormed'
+  | 'CatalystTriggered'
   | 'TriangulationCompleted'
   | 'MarketOpened'
   | 'TradeProposed'
@@ -668,6 +679,7 @@ export interface GameState {
   readonly activeEffects: readonly ActiveEffectEntry[];
   readonly connections: readonly ConnectionEntry[];
   readonly entropy: EntropyState;
+  readonly catalystTriggered?: boolean;
   readonly status: 'playing' | 'completed';
   readonly outcome?: GameOutcome;
   readonly commandHistory: readonly CommandRecord[];
@@ -801,6 +813,7 @@ export interface ProjectedGameView {
   readonly veilBrowserItems: readonly ProjectedOrderedZoneItem[];
   readonly reserveCount: number;
   readonly reserveCards: readonly Card[] | null;
+  readonly catalystTriggered: boolean;
   readonly eventRevealed: boolean;
   readonly eventReality: EventReality | null;
   readonly centerRevealed: boolean;

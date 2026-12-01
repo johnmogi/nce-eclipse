@@ -202,6 +202,8 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
   }));
   let days = [...state.days];
   let veil = [...state.veil];
+  let reserve = [...state.reserve];
+  let catalystTriggered = Boolean(state.catalystTriggered);
   let boardEvent = [...state.board.event];
   let boardCenter = [...state.board.center];
   let boardParallel = [...state.board.parallel];
@@ -3783,6 +3785,96 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
     }
   }
 
+  // Experimental Catalyst Pacing Tweak (default 'off'):
+  // Removes N cards from the bottom of Deck of Days once when triggered (preserving Immediate Future #1-#3),
+  // routing them to Veil, Exile (Reserve), or Minors-only -> Veil per configurable Ruleset settings.
+  const catalystTrigger = state.ruleset.catalystTrigger ?? 'off';
+  if (phase !== 'GAME_OVER' && !catalystTriggered && catalystTrigger !== 'off') {
+    const totalEclipses = players.reduce((acc, p) => acc + p.eclipseCount, 0);
+    const hitFirstEclipse =
+      (catalystTrigger === 'first_eclipse' || catalystTrigger === 'first_eclipse_or_round_3') &&
+      totalEclipses >= 1;
+    const hitRoundTrigger =
+      (catalystTrigger === 'round_2_start' && round >= 2) ||
+      ((catalystTrigger === 'round_3_start' || catalystTrigger === 'first_eclipse_or_round_3') &&
+        round >= 3);
+
+    if (hitFirstEclipse || hitRoundTrigger) {
+      const requestedCount = Math.max(0, Math.floor(state.ruleset.catalystCardCount ?? 9));
+      const destination = state.ruleset.catalystDestination ?? 'veil';
+      const removedIds: string[] = [];
+
+      if (destination === 'veil_minors_only') {
+        for (let i = days.length - 1; i >= 0 && removedIds.length < requestedCount; i--) {
+          const cid = days[i]!;
+          if (!isMajorCard(state.cards[cid])) {
+            days.splice(i, 1);
+            removedIds.push(cid);
+          }
+        }
+        veil.push(...removedIds);
+      } else {
+        const takeCount = Math.min(requestedCount, days.length);
+        for (let i = 0; i < takeCount; i++) {
+          const cid = days.pop()!;
+          removedIds.push(cid);
+        }
+        if (destination === 'exile') {
+          reserve.push(...removedIds);
+        } else {
+          veil.push(...removedIds);
+        }
+      }
+
+      catalystTriggered = true;
+      const removedMajorCount = removedIds.filter((id) => isMajorCard(state.cards[id])).length;
+      const triggerCauseLabel = hitFirstEclipse
+        ? 'First Eclipse'
+        : `Round ${round} start`;
+      const destLabel =
+        destination === 'exile'
+          ? 'removed from play (exiled)'
+          : destination === 'veil_minors_only'
+            ? 'sent to the Veil (Minors only — Courts preserved in Days)'
+            : 'sent face-up to the Veil';
+
+      newEvents.push(
+        makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
+          actor: 'system',
+          type: 'CatalystTriggered',
+          affectedCardIds: destination === 'exile' ? [] : removedIds,
+          source: command.type,
+          reason: hitFirstEclipse ? 'catalyst-first-eclipse' : `catalyst-round-${round}`,
+          visibility: 'public',
+          summary: `⚡ CATALYST (${triggerCauseLabel}): ${removedIds.length} card${removedIds.length === 1 ? '' : 's'} stripped from the bottom of Deck of Days and ${destLabel} (${days.length} cards remain in Days).`,
+          payload: {
+            trigger: catalystTrigger,
+            cause: hitFirstEclipse ? 'first_eclipse' : 'round_start',
+            destination,
+            requestedCount,
+            removedCount: removedIds.length,
+            removedMajorCount,
+            remainingDaysCount: days.length
+          }
+        })
+      );
+      if (destination === 'exile' && removedIds.length > 0) {
+        newEvents.push(
+          makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
+            actor: 'system',
+            type: 'CardMoved',
+            affectedCardIds: removedIds,
+            source: command.type,
+            reason: 'catalyst-exile-admin',
+            visibility: 'admin_only',
+            summary: `[Admin] Catalyst exiled ${removedIds.length} cards (${removedMajorCount} Courts): ${removedIds.map((id) => state.cards[id]!.shortLabel).join(', ')}.`,
+            payload: { from: 'days', to: 'reserve', removedIds }
+          })
+        );
+      }
+    }
+  }
+
   let outcome: GameOutcome | undefined = comboOutcome ?? state.outcome;
   if (phase !== 'GAME_OVER') {
     const midOutcome = evaluateCompletion(players, days, boardCenter, state.ruleset);
@@ -3818,6 +3910,8 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
     activePlayerId,
     days,
     veil,
+    reserve,
+    catalystTriggered,
     board: {
       event: boardEvent,
       center: boardCenter,

@@ -60,6 +60,7 @@ export function computeStateHash(state: Omit<GameState, 'stateHash'>): string {
     activeEffects: state.activeEffects,
     connections: state.connections,
     entropy: state.entropy,
+    catalystTriggered: Boolean(state.catalystTriggered),
     status: state.status,
     outcome: state.outcome ?? null
   });

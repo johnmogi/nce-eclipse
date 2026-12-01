@@ -87,6 +87,9 @@ const BASE_E_DEFAULTS = {
   immediateBoardRefillOnClaim: true,
   startingAceSelection: 'random_opposite_color' as const,
   eclipseCardDisposition: 'both_to_veil' as const,
+  catalystTrigger: 'off' as const,
+  catalystCardCount: 9,
+  catalystDestination: 'veil' as const,
   maxElementalActionsPerTurn: 1 as const,
   elementalNativePrimaryBonusVP: 0,
   waterResurfaceDestination: 'shuffled' as const
