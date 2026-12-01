@@ -61,11 +61,16 @@ describe('Sun & Moon Nexus — 92-Card Double Deck Engine Mode (Start Small)', (
     expect(p2Ace.family).toBe('moon-minor');
     expect(p2Ace.color).toBe('black');
 
-    // Reserve holds ONLY the 6 unused Minor Aces — NEVER Rank-1 Majors (The Wise / The Daydreamer)!
-    expect(state.reserve).toHaveLength(6);
-    expect(state.reserve.every((id) => isMinorCard(state.cards[id]) && state.cards[id]!.rank === 1)).toBe(
-      true
-    );
+    // Reserve holds ONLY the 6 unused Minor Aces + 2 Gatekeepers (SUN-MAJ-00 The Sun & MOON-MAJ-00 The Moon) —
+    // NEVER Rank-1 playable Majors (The Wise / The Daydreamer)!
+    expect(state.reserve).toHaveLength(8);
+    expect(state.reserve).toContain('SUN-MAJ-00');
+    expect(state.reserve).toContain('MOON-MAJ-00');
+    const nonGatekeeperReserve = state.reserve.filter((id) => id !== 'SUN-MAJ-00' && id !== 'MOON-MAJ-00');
+    expect(nonGatekeeperReserve).toHaveLength(6);
+    expect(
+      nonGatekeeperReserve.every((id) => isMinorCard(state.cards[id]) && state.cards[id]!.rank === 1)
+    ).toBe(true);
     expect(state.reserve).not.toContain('SUN-MAJ-01');
     expect(state.reserve).not.toContain('MOON-MAJ-01');
   });

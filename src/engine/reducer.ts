@@ -1,4 +1,5 @@
 import { areEclipsePair } from './cards.js';
+import { computeActiveMajorModifiers } from './major-registry.js';
 import {
   canActivateHandElementalInPhase,
   canSpendReaderBonusInPhase,
@@ -2577,6 +2578,12 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
       }
       syncFromElementalContext(ctx);
       if (!runComboCheck('UseElementalEffect')) {
+        // Invariant guard if Death/Rebirth resurfaced a Major onto an already-full Parallel without forming an Eclipse
+        while (boardParallel.length > state.ruleset.boardOccupancyLimits.parallel) {
+          const overflowId = boardParallel.pop()!;
+          majorPending = majorPending.filter((m) => m.cardId !== overflowId);
+          veil.push(overflowId);
+        }
         if (state.phase === 'AWAITING_EVENT_RESOLUTION') {
           reconcilePostRevealedBoardMutation('UseElementalEffect', prevEventId, prevCenterId);
         } else if (state.phase === 'AWAITING_TARGET_SELECTION') {
@@ -2734,6 +2741,20 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
       }
 
       // Validate requested Board slots + Immediate Future Days count BEFORE consuming source!
+      const earthMods = computeActiveMajorModifiers({
+        ruleset: state.ruleset,
+        board: { event: boardEvent, center: boardCenter, parallel: boardParallel },
+        majorPending
+      });
+      if (earthMods.disableBoardEarthReorder && (command.targetBoardSlots?.length ?? 0) > 0) {
+        return fail(state, command, {
+          code: 'INVALID_TARGET_ZONE',
+          message: 'Garden Gates (MOON-MAJ-05) disables Earth reordering of Board slots while active.'
+        });
+      }
+      if (earthMods.hiddenGardenActive) {
+        strength += players[activePlayerIndex]!.lineage.element === 'earth' ? 2 : 1;
+      }
       const requestedBoardSlots: BoardTargetSlot[] = [];
       for (const slot of command.targetBoardSlots ?? []) {
         if (slot !== 'event' && slot !== 'center' && slot !== 'parallel') {
@@ -3245,13 +3266,20 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
         }
         activePlayerId = players[activePlayerIndex]!.id;
 
-        // Classic MVP R3: Open scheduled round-boundary Trading Market when both/any players hold tradable cards!
-        if (
-          completedRound > 0 &&
-          shouldOpenMarketAfterRound(completedRound, state.ruleset) &&
-          players.some((p) => p.hand.length > 0)
-        ) {
-          market = createMarketState(completedRound, players);
+        // Classic MVP R3 + Level 2 The Shekhinah (MOON-MAJ-09):
+        // Open scheduled round-boundary Market OR every-turn Market while Shekhinah is awakened on Board!
+        const shekhinahMarket =
+          state.ruleset.features.tradingMarket &&
+          computeActiveMajorModifiers({
+            ruleset: state.ruleset,
+            board: { event: boardEvent, center: boardCenter, parallel: boardParallel },
+            majorPending
+          }).marketEveryTurn;
+        const scheduledMarket =
+          completedRound > 0 && shouldOpenMarketAfterRound(completedRound, state.ruleset);
+        if ((scheduledMarket || shekhinahMarket) && players.some((p) => p.hand.length > 0)) {
+          const marketRoundLabel = completedRound > 0 ? completedRound : round;
+          market = createMarketState(marketRoundLabel, players);
           phase = 'AWAITING_MARKET';
           currentReading = null;
           newEvents.push(
@@ -3260,12 +3288,16 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
               type: 'MarketOpened',
               affectedCardIds: [],
               source: 'EndTurn',
-              reason: 'scheduled-round-boundary',
+              reason: shekhinahMarket && !scheduledMarket ? 'shekhinah-every-turn-market' : 'scheduled-round-boundary',
               visibility: 'public',
-              summary: `Trading Market opened after Round ${completedRound}! Players may propose consensual trades or gifts before Round ${round} begins.`,
+              summary:
+                shekhinahMarket && !scheduledMarket
+                  ? `The Shekhinah opened an early Nexus Point! Trading Market opened before Turn ${turn} begins.`
+                  : `Trading Market opened after Round ${completedRound}! Players may propose consensual trades or gifts before Round ${round} begins.`,
               payload: {
-                openedAfterRound: completedRound,
-                maxOffersPerPlayer: market.maxOffersPerPlayer
+                openedAfterRound: marketRoundLabel,
+                maxOffersPerPlayer: market.maxOffersPerPlayer,
+                triggeredByShekhinah: shekhinahMarket && !scheduledMarket
               }
             })
           );

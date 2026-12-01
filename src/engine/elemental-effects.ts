@@ -1,5 +1,6 @@
 import { ELEMENT_META } from './cards.js';
 import { makeEvent } from './event-helpers.js';
+import { computeActiveMajorModifiers, type ActiveMajorModifiers } from './major-registry.js';
 import { isMajorCard } from './majors.js';
 import { deterministicShuffle } from './rng.js';
 import type {
@@ -56,6 +57,61 @@ export function computeElementalStrength(
       : 0;
   const strength = Math.max(1, Math.min(ruleset.maxEffectiveVP, baseVP + nativeBonusVP));
   return { baseVP, nativeBonusVP, strength };
+}
+
+/**
+ * Applies Level 2 Major Arcana & Persistent Champion modifiers to elemental action capacity.
+ * - Champion patronage: +1 provisional bonus for player's primary element.
+ * - Rising Star / Falling Star (experimental flags): +1 to Red (Water/Earth) or Black (Air/Fire).
+ * - Connection / Pangaea: +1 reciprocal bonus when a connected player holds a card of the same element.
+ * - Split Moon Tower: doubles Fire discard capacity (up to 6 cards into the Veil).
+ * - Tree of Life: +1 additional Water card resurfaced from Veil to Days.
+ * - Hidden Garden: +1 Earth reorder capacity (+2 for Earth lineage).
+ */
+function applyLevel2ElementalModifiers(params: {
+  player: PlayerState;
+  element: Element;
+  baseStrength: number;
+  majorMods: ActiveMajorModifiers;
+  players: readonly PlayerState[];
+  cards: Readonly<Record<string, Card>>;
+}): number {
+  const { player, element, baseStrength, majorMods, players, cards } = params;
+  let bonus = 0;
+
+  if (player.championPatronId && element === player.primaryElement) {
+    bonus += 1;
+  }
+  if (majorMods.redElementBonus > 0 && (element === 'water' || element === 'earth')) {
+    bonus += majorMods.redElementBonus;
+  }
+  if (majorMods.blackElementBonus > 0 && (element === 'air' || element === 'fire')) {
+    bonus += majorMods.blackElementBonus;
+  }
+  if (majorMods.connectionActive || majorMods.pangaeaActive) {
+    const hasConnectedPartnerCard = players.some(
+      (other) =>
+        other.id !== player.id &&
+        other.hand.some((id) => cards[id]?.element === element)
+    );
+    if (hasConnectedPartnerCard) {
+      bonus += 1;
+    }
+  }
+
+  let effective = Math.max(1, baseStrength + bonus);
+
+  if (element === 'fire' && majorMods.fireDiscardMultiplier > 1) {
+    effective = Math.min(6, effective * majorMods.fireDiscardMultiplier);
+  }
+  if (element === 'water' && majorMods.treeOfLifeWaterBonus > 0) {
+    effective += majorMods.treeOfLifeWaterBonus;
+  }
+  if (element === 'earth' && majorMods.hiddenGardenActive) {
+    effective += player.lineage.element === 'earth' ? 2 : 1;
+  }
+
+  return effective;
 }
 
 export function getElementalActionsUsedCount(player: PlayerState): number {
@@ -182,6 +238,7 @@ interface ValidatedFirePlan {
 interface ValidatedWaterPlan {
   readonly kind: 'water';
   readonly targetCardIds: string[];
+  readonly destination: 'days' | 'board';
 }
 
 interface ValidatedEarthPlan {
@@ -314,8 +371,21 @@ function validateElementalPlan(params: {
   boardEvent: readonly string[];
   boardCenter: readonly string[];
   boardParallel: readonly string[];
+  majorMods?: ActiveMajorModifiers;
 }): { ok: true; plan: ValidatedPlan } | { ok: false; error: ValidationError } {
-  const { element, strength, phase, payload, excludedVeilCardId, days, veil, boardEvent, boardCenter, boardParallel } = params;
+  const {
+    element,
+    strength,
+    phase,
+    payload,
+    excludedVeilCardId,
+    days,
+    veil,
+    boardEvent,
+    boardCenter,
+    boardParallel,
+    majorMods
+  } = params;
 
   if (element === 'water') {
     if (payload.targetZone !== 'veil') {
@@ -324,6 +394,17 @@ function validateElementalPlan(params: {
         error: {
           code: 'INVALID_TARGET_ZONE',
           message: 'Water (Resurface) must target the Veil ("veil").'
+        }
+      };
+    }
+    const wantBoardDest = payload.waterDestination === 'board';
+    if (wantBoardDest && !majorMods?.deathRebirthVeilToBoard) {
+      return {
+        ok: false,
+        error: {
+          code: 'FEATURE_DISABLED',
+          message:
+            'Direct Veil → Board Water resurfacing requires active Death / Rebirth (MOON-MAJ-07) on the Board.'
         }
       };
     }
@@ -337,15 +418,21 @@ function validateElementalPlan(params: {
         }
       };
     }
-    if (targets.length > strength) {
+    const maxWaterTargets = wantBoardDest ? 1 : majorMods?.veilAccess === 'top_only' ? 1 : strength;
+    if (targets.length > maxWaterTargets) {
       return {
         ok: false,
         error: {
           code: 'INVALID_TARGET_SELECTION',
-          message: `Water strength is ${strength}, but ${targets.length} Veil cards were selected.`
+          message: wantBoardDest
+            ? 'Death / Rebirth Veil → Board resurfacing accepts 1 Veil card per action.'
+            : majorMods?.veilAccess === 'top_only'
+              ? 'Garden Gates restricts Water to the top Veil card only.'
+              : `Water strength is ${strength}, but ${targets.length} Veil cards were selected.`
         }
       };
     }
+    const topVeilId = veil.length > 0 ? veil[veil.length - 1] : null;
     const seen = new Set<string>();
     for (const id of targets) {
       if (excludedVeilCardId && id === excludedVeilCardId) {
@@ -376,8 +463,44 @@ function validateElementalPlan(params: {
           }
         };
       }
+      if (majorMods?.veilAccess === 'top_only' && id !== topVeilId) {
+        return {
+          ok: false,
+          error: {
+            code: 'INVALID_TARGET_SELECTION',
+            message: 'Garden Gates (MOON-MAJ-05) restricts Veil access to the top card only.'
+          }
+        };
+      }
     }
-    return { ok: true, plan: { kind: 'water', targetCardIds: [...targets] } };
+    return {
+      ok: true,
+      plan: { kind: 'water', targetCardIds: [...targets], destination: wantBoardDest ? 'board' : 'days' }
+    };
+  }
+
+  // Garden Gates Level 2 restrictions on Board Earth reordering and multi-card Days access
+  if (
+    element === 'earth' &&
+    majorMods?.disableBoardEarthReorder &&
+    (payload.targetZone === 'board' || payload.targetZone === 'board_and_days')
+  ) {
+    return {
+      ok: false,
+      error: {
+        code: 'INVALID_TARGET_ZONE',
+        message: 'Garden Gates (MOON-MAJ-05) disables Earth reordering of Board slots while active.'
+      }
+    };
+  }
+  if (majorMods?.daysAccessTopOnly && (payload.daysCount ?? 0) > 1) {
+    return {
+      ok: false,
+      error: {
+        code: 'INVALID_TARGET_SELECTION',
+        message: 'Garden Gates (MOON-MAJ-05) restricts Deck of Days access to the top card only.'
+      }
+    };
   }
 
   // Air, Fire, Earth target Board and/or Days
@@ -1025,6 +1148,58 @@ function executeValidatedPlan(
     const selectedSet = new Set(plan.targetCardIds);
     ctx.veil = ctx.veil.filter((id) => !selectedSet.has(id));
 
+    if (plan.destination === 'board') {
+      const targetId = plan.targetCardIds[0]!;
+      const targetCard = cards[targetId]!;
+      if (isMajorCard(targetCard)) {
+        // Death/Rebirth direct Veil -> Parallel Major resurfacing (reducer runComboCheck handles Eclipse/Triangulation!)
+        ctx.boardParallel.push(targetId);
+        ctx.majorPending.push({ cardId: targetId, dormantUntilTurn: turn + 1 });
+      } else if (ctx.boardCenter.length === 0) {
+        ctx.boardCenter.push(targetId);
+        ctx.centerRevealed = true;
+      } else {
+        ctx.days.unshift(targetId);
+      }
+
+      newEvents.push(
+        makeEvent(nextSeq(), turn, round, phase, ruleset.version, {
+          actor: actor.id,
+          type: 'CardMoved',
+          affectedCardIds: [targetId],
+          source: sourceCommand,
+          reason: 'death-rebirth-water-veil-to-board',
+          visibility: 'public',
+          summary: `${actor.name} invoked Death / Rebirth with Water to resurface ${targetCard.label} directly from the Veil onto the Board!`,
+          payload: {
+            from: 'veil',
+            to: isMajorCard(targetCard) ? 'parallel' : 'board',
+            destination: 'board'
+          }
+        })
+      );
+      newEvents.push(
+        makeEvent(nextSeq(), turn, round, phase, ruleset.version, {
+          actor: actor.id,
+          type: 'ElementalEffectResolved',
+          affectedCardIds: [targetId],
+          source: sourceCommand,
+          reason: 'water-resurface-board',
+          visibility: 'public',
+          summary: `Death / Rebirth surfaced ${targetCard.shortLabel} directly from the Veil to the Board.`,
+          payload: {
+            element,
+            strength,
+            resurfacedCardIds: [targetId],
+            destination: 'board',
+            sourceCardId: meta.sourceCardId,
+            bonusId: meta.bonusId
+          }
+        })
+      );
+      return;
+    }
+
     if (ruleset.waterResurfaceDestination === 'top') {
       ctx.days = [...plan.targetCardIds, ...ctx.days];
     } else if (ruleset.waterResurfaceDestination === 'bottom') {
@@ -1338,11 +1513,29 @@ export function validateAndExecuteElementalEffect(
     };
   }
 
-  const { baseVP, nativeBonusVP, strength } = computeElementalStrength(
+  const majorMods = computeActiveMajorModifiers({
+    ruleset: ctx.ruleset,
+    board: {
+      event: ctx.boardEvent,
+      center: ctx.boardCenter,
+      parallel: ctx.boardParallel
+    },
+    majorPending: ctx.majorPending
+  });
+
+  const { baseVP, nativeBonusVP, strength: baseStrength } = computeElementalStrength(
     activePlayer,
     sourceCard,
     ctx.ruleset
   );
+  const strength = applyLevel2ElementalModifiers({
+    player: activePlayer,
+    element: command.element,
+    baseStrength,
+    majorMods,
+    players: ctx.players,
+    cards: ctx.cards
+  });
 
   // Validate ENTIRE target specification BEFORE consuming sourceCardId!
   const planRes = validateElementalPlan({
@@ -1355,7 +1548,8 @@ export function validateAndExecuteElementalEffect(
     veil: ctx.veil,
     boardEvent: ctx.boardEvent,
     boardCenter: ctx.boardCenter,
-    boardParallel: ctx.boardParallel
+    boardParallel: ctx.boardParallel,
+    majorMods
   });
 
   if (!planRes.ok) {
@@ -1507,7 +1701,23 @@ export function validateAndExecuteReaderBonus(
     };
   }
 
-  const strength = 1; // Provisional D1 Tier 1 free elemental action
+  const majorMods = computeActiveMajorModifiers({
+    ruleset: ctx.ruleset,
+    board: {
+      event: ctx.boardEvent,
+      center: ctx.boardCenter,
+      parallel: ctx.boardParallel
+    },
+    majorPending: ctx.majorPending
+  });
+  const strength = applyLevel2ElementalModifiers({
+    player: activePlayer,
+    element: bonus.sourceElement,
+    baseStrength: 1,
+    majorMods,
+    players: ctx.players,
+    cards: ctx.cards
+  });
   const planRes = validateElementalPlan({
     element: bonus.sourceElement,
     strength,
@@ -1518,7 +1728,8 @@ export function validateAndExecuteReaderBonus(
     veil: ctx.veil,
     boardEvent: ctx.boardEvent,
     boardCenter: ctx.boardCenter,
-    boardParallel: ctx.boardParallel
+    boardParallel: ctx.boardParallel,
+    majorMods
   });
 
   if (!planRes.ok) {

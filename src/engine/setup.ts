@@ -139,7 +139,12 @@ export function createGame(
   for (const id of allCardIds) {
     if (assignedAceIds.has(id) || overriddenSet.has(id)) continue;
     const card = catalog[id]!;
-    if (isMinorCard(card) && card.rank === 1 && !ruleset.unusedAcesInDeck) {
+    // Level 2 Gatekeepers: Sun 0 (The Sun) & Moon 0 (The Moon) are held outside ordinary Days draws in reserve
+    const isGatekeeperMajor =
+      ruleset.deckProfile === 'nexus-92' &&
+      (card.family === 'sun-major' || card.family === 'moon-major') &&
+      card.rank === 0;
+    if (isGatekeeperMajor || (isMinorCard(card) && card.rank === 1 && !ruleset.unusedAcesInDeck)) {
       reserve.push(id);
     } else {
       poolToShuffle.push(id);

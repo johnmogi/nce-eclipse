@@ -16,7 +16,7 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
   test('Scenario B (Strategic Turn-1 Eclipse on v3-e2e-151): Fire burns Event -> Q♣ meets Q♦ in Parallel -> Eclipse Resolution Spotlight pauses -> persistent ☀ Q +2 trophy locks beside Ace -> continues to Reading', async ({
     page
   }) => {
-    await page.goto('/');
+    await page.goto('/?table=1');
     await page.getByLabel('Select game mode or tutorial').selectOption('poker-proto-e');
 
     const seedInput = page.locator('input[placeholder="custom seed"]');
@@ -61,7 +61,7 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
   test('Scenario C (Contested Major on v3-e2e-3): non-matching Q♦ arrival resolves via Parallel LIFO contention with zero overflow into Event/Center', async ({
     page
   }) => {
-    await page.goto('/');
+    await page.goto('/?table=1');
     await page.getByLabel('Select game mode or tutorial').selectOption('poker-proto-e');
 
     const seedInput = page.locator('input[placeholder="custom seed"]');
@@ -84,7 +84,7 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
     page
   }) => {
     test.setTimeout(90_000);
-    await page.goto('/');
+    await page.goto('/?table=1');
     await page.getByLabel('Select game mode or tutorial').selectOption('poker-proto-e');
 
     const seedInput = page.locator('input[placeholder="custom seed"]');
@@ -213,7 +213,7 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
   test('Scenario F (Experimental Reader Event-Card Reward): selecting poker-proto-e-event-reward replaces delayed bonus with immediate Take/Exchange of resolved Minor Event', async ({
     page
   }) => {
-    await page.goto('/');
+    await page.goto('/?table=1');
 
     // Select the dedicated experimental preset without modifying standard Classic default
     await page.getByLabel('Select game mode or tutorial').selectOption('poker-proto-e-event-reward');
@@ -279,7 +279,7 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
   test('Scenario G (Classic Simplified v1.0 Candidate): selects 2-Slot Parallel / 4-Eclipse / Auto-Treasure / Event-Reward preset and verifies Parallel (x/2), Latest Beat, and Bot Recap strips', async ({
     page
   }) => {
-    await page.goto('/');
+    await page.goto('/?table=1');
 
     await page.getByLabel('Select game mode or tutorial').selectOption('poker-proto-e-simplified');
     const seedInput = page.locator('input[placeholder="custom seed"]');
@@ -302,7 +302,7 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
   test('Scenario H (Sequential Reject & Redraw Eclipse Presentation + Configurable Starting Aces Policy): player sees paired Courts in Parallel BEFORE final replacement Board reveals, and Rules UI toggles Fixed vs Random Aces', async ({
     page
   }) => {
-    await page.goto('/');
+    await page.goto('/?table=1');
 
     // 1. Verify active Starting Aces policy is visibly badged on the table and configurable in Rules
     await expect(page.getByTestId('starting-ace-policy-badge')).toContainText(

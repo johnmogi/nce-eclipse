@@ -48,6 +48,7 @@ export type ElementalTimingPolicy =
 export type ElementalActionsPerTurnPolicy = 1 | 2 | 3 | 'unlimited';
 export type AbandonedClaimPolicy = 'free_treasure_legacy' | 'free_no_prep';
 export type MajorDeparturePolicy = 'lifo' | 'fifo';
+export type MajorEclipsePairingPolicy = 'paired_number' | 'any_sun_moon_opposite_realm';
 export type EclipseCardDisposition = 'both_to_veil' | 'keep_one_beside_ace' | 'keep_pair_beside_ace';
 export type StartingAceSelectionPolicy = 'fixed' | 'random_distinct' | 'random_opposite_color';
 export type CatalystTriggerPolicy =
@@ -186,6 +187,7 @@ export interface Ruleset {
   readonly eclipseVictoryCount: number | 'players-plus-one';
   readonly majorContentionEnabled?: boolean; // Classic MVP R2: dedicated Parallel + contention/LIFO + Rank 7-9 choice (no auto-overflow)
   readonly majorDefaultDeparture?: MajorDeparturePolicy; // Default 'lifo' (arriving exits; incumbent stays)
+  readonly majorEclipsePairingPolicy?: MajorEclipsePairingPolicy; // Level 2 Sun/Moon pairing rule ('paired_number' | 'any_sun_moon_opposite_realm')
   readonly twoSlotTriangulationMode?: 'three_slots_only' | 'parallel_plus_board'; // Opt-in deliberate 2-slot Triangulation rule
   readonly autoClaimTreasures?: boolean; // RD-16 Option B: auto-claim zero-decision Treasures (7-9) while keeping Barriers/Trials manual
   readonly immediateBoardRefillOnClaim?: boolean; // Immediately slide/refill vacated Center/Event slots on active player's turn (can trigger Eclipses)
@@ -238,6 +240,7 @@ export interface PlayerState {
   readonly lineage: LineageState;
   readonly hand: readonly string[];
   readonly championCardId?: string;
+  readonly championPatronId?: string | null; // Level 2 persistent Primary Ace Champion blessing acquired on Eclipse
   readonly eclipseCount: number;
   readonly eclipseBonusVP: number; // Persistent Court/Champion VP bonus from completed Eclipses
   readonly eclipseTrophies?: readonly EclipseTrophy[];
@@ -553,6 +556,7 @@ export interface ElementalEffectPayload {
   readonly newOrder?: readonly string[];
   readonly indexOrder?: readonly number[];
   readonly placement?: 'top' | 'bottom';
+  readonly waterDestination?: 'days' | 'board'; // Level 2 Death/Rebirth (MOON-MAJ-07) permits 'board'
 }
 
 export type Command =
@@ -767,6 +771,7 @@ export interface ProjectedPlayerView {
   readonly eclipseCount: number;
   readonly eclipseBonusVP: number;
   readonly eclipseTrophies: readonly EclipseTrophy[];
+  readonly championPatronId: string | null;
   readonly activeCourtAuraVP: number;
   readonly effectUsedThisTurn: boolean;
   readonly elementalActionsUsedThisTurn: number;
@@ -797,6 +802,15 @@ export interface ZoneAccessState {
   readonly canManipulateDays: boolean;
   readonly canInspectVeil: boolean;
   readonly canResurfaceFromVeil: boolean;
+  readonly veilAccessTopOnly?: boolean;
+  readonly disableBoardEarthReorder?: boolean;
+}
+
+export interface ActiveMajorEffectSummary {
+  readonly id: string;
+  readonly title: string;
+  readonly abilitySummary: string;
+  readonly specStatus: string;
 }
 
 export type ProjectedOrderedZoneItem =
@@ -849,6 +863,7 @@ export interface ProjectedGameView {
   readonly pendingReaderEventReward: ProjectedReaderEventRewardView | null;
   readonly market: ProjectedMarketView | null;
   readonly dormantMajorCardIds: readonly string[];
+  readonly activeMajorEffects: readonly ActiveMajorEffectSummary[];
   readonly board: {
     readonly event: readonly ProjectedBoardSlotItem[];
     readonly center: readonly ProjectedBoardSlotItem[];

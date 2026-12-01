@@ -1,3 +1,4 @@
+import { LEVEL2_AGREED_MAJOR_FLAGS } from './major-registry.js';
 import type { Ruleset, RuleStatus } from './types.js';
 
 export const ENGINE_VERSION = '0.7.0-classic-mvp';
@@ -100,10 +101,10 @@ export const RULESET_PRESETS: Readonly<Record<string, Ruleset>> = {
   'nexus-92-sun-moon': {
     id: 'nexus-92-sun-moon',
     version: '2.1.0',
-    name: 'Sun & Moon Nexus — 92-Card Double Deck (20 Paired Majors · Roses/Vines/Vessels/Crystals + Air/Fire/Water/Earth)',
+    name: 'Sun & Moon Nexus — Level 2 · 92-Card Double Deck (20 Majors · 8 Suits)',
     category: 'prototype',
     description:
-      'Starter 92-card Sun & Moon Nexus double-deck mode: 36 Sunlight Minors (Roses, Vines, Vessels, Crystals) + 36 Moonlight Minors (Air, Fire, Water, Earth) + 20 Paired Sun & Moon Majors (00–09). Uses 2-Slot Parallel, Selectable Left/Center Target Reading, First-Eclipse Catalyst (12 cards), and real low-poly painted Sun/Moon card backs.',
+      'Level 2 92-card Sun & Moon Nexus double-deck mode: 36 Sunlight Minors (Roses, Vines, Vessels, Crystals) + 36 Moonlight Minors (Air, Fire, Water, Earth) + 18 playable Majors (1–9) & 2 Gatekeepers (Sun 0 / Moon 0 held outside Days). Enables agreed Level 2 Major abilities, persistent Elemental Champions, Selectable Target Reading, and painted low-poly card backs.',
     deckProfile: 'nexus-92',
     maxMinorRank: 9,
     includeCourts: true,
@@ -119,6 +120,7 @@ export const RULESET_PRESETS: Readonly<Record<string, Ruleset>> = {
     readerBonusOnAbandon: false,
     ...BASE_E_DEFAULTS,
     selectableReadingTarget: true,
+    majorEclipsePairingPolicy: 'paired_number',
     catalystTrigger: 'first_eclipse',
     catalystCardCount: 12,
     catalystDestination: 'veil',
@@ -133,7 +135,10 @@ export const RULESET_PRESETS: Readonly<Record<string, Ruleset>> = {
     stopOnTargetRank: false,
     boardOccupancyLimits: { event: 1, center: 1, parallel: 2 },
     twoSlotTriangulationMode: 'parallel_plus_board',
-    features: MILESTONE_E_FEATURES
+    features: {
+      ...MILESTONE_E_FEATURES,
+      majorEffects: LEVEL2_AGREED_MAJOR_FLAGS
+    }
   },
   'poker-proto-e-target-choice': {
     id: 'poker-proto-e-target-choice',

@@ -1,4 +1,12 @@
-import type { Card, CardTier, Color, Element, NexusLineageSuit, Ruleset } from './types.js';
+import type {
+  Card,
+  CardTier,
+  Color,
+  Element,
+  MajorEclipsePairingPolicy,
+  NexusLineageSuit,
+  Ruleset
+} from './types.js';
 
 export interface ElementMeta {
   readonly element: Element;
@@ -125,7 +133,11 @@ export function isMinorCard(card: Card | undefined): boolean {
   );
 }
 
-export function areEclipsePair(a: Card | undefined, b: Card | undefined): boolean {
+export function areEclipsePair(
+  a: Card | undefined,
+  b: Card | undefined,
+  pairingPolicy: MajorEclipsePairingPolicy = 'paired_number'
+): boolean {
   if (!a || !b || a.id === b.id) return false;
   if (a.family === 'classic-court' && b.family === 'classic-court') {
     return Boolean(a.color && b.color) && a.rank === b.rank && a.color !== b.color;
@@ -134,7 +146,7 @@ export function areEclipsePair(a: Card | undefined, b: Card | undefined): boolea
     (a.family === 'sun-major' && b.family === 'moon-major') ||
     (a.family === 'moon-major' && b.family === 'sun-major')
   ) {
-    return a.rank === b.rank;
+    return pairingPolicy === 'any_sun_moon_opposite_realm' ? true : a.rank === b.rank;
   }
   return false;
 }
@@ -170,14 +182,14 @@ const NEXUS_92_MAJORS: readonly {
 }[] = [
   { rank: 0, sunTitle: 'The Sun', moonTitle: 'The Moon' },
   { rank: 1, sunTitle: 'The Wise', moonTitle: 'The Daydreamer' },
-  { rank: 2, sunTitle: 'The Lucid Dreamer', moonTitle: 'The Sheman' },
-  { rank: 3, sunTitle: 'Connection', moonTitle: 'The Reflection' },
-  { rank: 4, sunTitle: 'The Sunlight House', moonTitle: 'The Split Moon Tower' },
-  { rank: 5, sunTitle: 'The Hidden Garden', moonTitle: 'The Garden Gate' },
+  { rank: 2, sunTitle: 'Connection', moonTitle: 'The Reflection' },
+  { rank: 3, sunTitle: 'The Lucid Dreamer', moonTitle: 'She-Man' },
+  { rank: 4, sunTitle: 'Sun Lighthouse', moonTitle: 'The Split Moon Tower' },
+  { rank: 5, sunTitle: 'The Hidden Garden', moonTitle: 'Garden Gates' },
   { rank: 6, sunTitle: 'The Rising Star', moonTitle: 'The Falling Star' },
-  { rank: 7, sunTitle: 'The Tree of Life', moonTitle: 'Decay-Rebirth' },
+  { rank: 7, sunTitle: 'The Tree of Life', moonTitle: 'Death / Rebirth' },
   { rank: 8, sunTitle: 'Pangaea', moonTitle: 'The Merkabah' },
-  { rank: 9, sunTitle: 'Dual Harmony', moonTitle: 'The Shekhinah' }
+  { rank: 9, sunTitle: 'Dual Harmony Creator', moonTitle: 'The Shekhinah' }
 ];
 
 export function getNexus92AceId(realm: 'sunlight' | 'moonlight', element: Element): string {

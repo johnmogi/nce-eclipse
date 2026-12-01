@@ -16,7 +16,7 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
   test('Walkthrough A (v2-e2e-11): 3/3 fresh start, empty Veil, optional pre-reading Elemental Action, autonomous Bot Reading, Treasure claim, Turn 2 Bot completion, and Turn 3 Reader Bonus activation', async ({
     page
   }) => {
-    await page.goto('/');
+    await page.goto('/?table=1');
     await page.getByLabel('Select game mode or tutorial').selectOption('poker-proto-e');
 
     // 1. Verify default fresh Turn 1 starts with 3/3 cards & empty Veil
@@ -107,7 +107,7 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
   test('Walkthrough B (v2-e2e-2): Reject-and-Replace draws fresh card + flips Left Event into Zero-Cost Trial ("Cleared by Your Lineage")', async ({
     page
   }) => {
-    await page.goto('/');
+    await page.goto('/?table=1');
     await page.getByLabel('Select game mode or tutorial').selectOption('poker-proto-e');
 
     const seedInput = page.locator('input[placeholder="custom seed"]');
@@ -137,7 +137,7 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
   test('Walkthrough C (Persistence): Save, Reload, Resume, New Game preserves existing save, and Replay Seed reproduces exact initial state', async ({
     page
   }) => {
-    await page.goto('/');
+    await page.goto('/?table=1');
     await page.getByLabel('Select game mode or tutorial').selectOption('poker-proto-e');
 
     // Start deterministic eclipse-me-001 (v2.0.0 opposite-color Air vs Water) and verify initial hand (7♦, 9♥, 7♥)
@@ -195,7 +195,7 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
   test('Walkthrough D (Board-Set-First + Earth Board & Deck of Days Reorder + Chaining Setting On Hold): verifies stepper order, unified Earth peek/reorder across Board + Immediate Future, and Rules default', async ({
     page
   }) => {
-    await page.goto('/');
+    await page.goto('/?table=1');
     await page.getByLabel('Select game mode or tutorial').selectOption('poker-proto-e');
 
     // Default seed eclipse-me-001 (v2.0.0) starts with 7♦ (Earth 3 VP) and Minor Board/Days
@@ -245,7 +245,7 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
   test('Walkthrough E (R1.1 Revealed-Board Elemental Intervention on eclipse-me-001): Sacrifice vs Elemental mode toggle, Fire replaces revealed Trial with real replacement Event, enforces 1 action/turn cap', async ({
     page
   }) => {
-    await page.goto('/');
+    await page.goto('/?table=1');
     await page.getByLabel('Select game mode or tutorial').selectOption('poker-proto-e');
 
     // Seed v3-e2e-11: P1 (Air) holds 9♣ (Fire), Event = 5♠ (Barrier), Days #1 = 7♥ (replacement Event)
@@ -279,7 +279,7 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
   test('Walkthrough F (R1.1 AB-1 Abandonment & Bot Evaluation): abandoning off-color replacement no longer loses Turn 2 Human Reading because Bot declines unhelpful card', async ({
     page
   }) => {
-    await page.goto('/');
+    await page.goto('/?table=1');
     await page.getByLabel('Select game mode or tutorial').selectOption('poker-proto-e');
 
     // Seed v3-e2e-10: P1 (Earth) vs P2 (Air), Event = 6♣ Barrier, Reject replacement = 2♥ (off-color for Air Bot!)

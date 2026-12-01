@@ -6,6 +6,7 @@ import {
   getElementalActionsUsedCount,
   hasRemainingHandElementalAction
 } from './elemental-effects.js';
+import { computeActiveMajorModifiers } from './major-registry.js';
 import { getActiveCourtAuraVP, isMajorCard, isMajorDormant } from './majors.js';
 import { eventCardToReality } from './reconciliation.js';
 import type {
@@ -438,8 +439,15 @@ export function projectView(state: GameState, viewer: Viewer): ProjectedGameView
     };
   }
 
+  const majorMods = computeActiveMajorModifiers({
+    ruleset: state.ruleset,
+    board: state.board,
+    majorPending: state.majorPending
+  });
+
   const players: ProjectedPlayerView[] = state.players.map((p) => {
-    const canSeeHand = isAdmin || (viewer.role === 'player' && viewer.playerId === p.id);
+    const canSeeHand =
+      isAdmin || majorMods.revealAllHands || (viewer.role === 'player' && viewer.playerId === p.id);
     const primaryAceId = p.lineage.cardIds[0]!;
     const primaryAceCard = state.cards[primaryAceId]!;
     const topLineageId = p.lineage.cardIds[p.lineage.cardIds.length - 1]!;
@@ -464,6 +472,7 @@ export function projectView(state: GameState, viewer: Viewer): ProjectedGameView
       eclipseCount: p.eclipseCount,
       eclipseBonusVP: p.eclipseBonusVP,
       eclipseTrophies: [...(p.eclipseTrophies ?? [])],
+      championPatronId: p.championPatronId ?? null,
       activeCourtAuraVP: getActiveCourtAuraVP({
         player: p,
         board: state.board,
@@ -490,24 +499,40 @@ function resolveZoneVisibilityAndAccess(
   viewer: Viewer
 ): { zoneVisibility: ZoneVisibilityState; zoneAccess: ZoneAccessState } {
   const isAdmin = viewer.role === 'admin';
-  const hasReflection = state.activeEffects.some((e) => e.effectId === 'moon_reflection');
-  const hasGardenGates = state.activeEffects.some((e) => e.effectId === 'garden_gates');
-
+  const mods = computeActiveMajorModifiers({
+    ruleset: state.ruleset,
+    board: state.board,
+    majorPending: state.majorPending
+  });
+  const hasReflection =
+    mods.revealTopDaysCard || state.activeEffects.some((e) => e.effectId === 'moon_reflection');
   // Admin God Mode always retains full read-only visibility across all zones.
+  // Level 2: Sun Lighthouse conceals Veil; Reflection reveals Days #1 & keeps top Veil visible.
   const zoneVisibility: ZoneVisibilityState = isAdmin
     ? { days: 'full', veil: 'full' }
-    : hasReflection
-      ? { days: 'top_only', veil: 'top_only' }
-      : { days: 'hidden', veil: 'full' };
+    : {
+        days: hasReflection ? 'top_only' : 'hidden',
+        veil:
+          mods.veilVisibility !== 'public'
+            ? mods.veilVisibility
+            : hasReflection
+              ? 'top_only'
+              : 'full'
+      };
+
+  const hasLegacyGardenGates = state.activeEffects.some((e) => e.effectId === 'garden_gates');
+  const hasLevel2GardenGates = mods.veilAccess === 'top_only';
 
   // Accessibility is strictly separated from visibility:
   // Moon Reflection alters visibility WITHOUT removing Water's underlying Veil retrieval ability;
-  // Garden Gates restricts zone accessibility independently of visibility.
+  // Garden Gates restricts Days & Veil access to top card only and disables Board Earth reordering.
   const zoneAccess: ZoneAccessState = {
     canInspectDays: true,
-    canManipulateDays: !hasGardenGates,
+    canManipulateDays: !hasLegacyGardenGates,
     canInspectVeil: true,
-    canResurfaceFromVeil: !hasGardenGates
+    canResurfaceFromVeil: !hasLegacyGardenGates,
+    ...(hasLevel2GardenGates ? { veilAccessTopOnly: true } : {}),
+    ...(mods.disableBoardEarthReorder ? { disableBoardEarthReorder: true } : {})
   };
 
   return { zoneVisibility, zoneAccess };
@@ -707,6 +732,12 @@ function buildOrderedZoneItems(params: {
     pendingReaderEventReward,
     market,
     dormantMajorCardIds: state.majorPending.map((m) => m.cardId),
+    activeMajorEffects: majorMods.activeMajors.map((m) => ({
+      id: m.id,
+      title: m.title,
+      abilitySummary: m.abilitySummary,
+      specStatus: m.specStatus
+    })),
     board: {
       event: eventItems,
       center: centerItems,

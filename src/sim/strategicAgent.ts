@@ -312,6 +312,7 @@ function chooseEarthTriangulationOrEclipsePeek(
 ): Command | null {
   if (
     me.effectUsedThisTurn ||
+    view.zoneAccess.disableBoardEarthReorder ||
     !view.legalActions.includes('UseElementalEffect') ||
     !view.legalActions.includes('StartEarthPeek')
   ) {
@@ -429,7 +430,12 @@ function chooseWaterCourtResurface(
   }
 
   const pickVeilTargets = (strength: number, excludedId: string | null): string[] => {
-    const eligible = view.veil.filter((c) => c.id !== excludedId);
+    if (!view.zoneAccess.canResurfaceFromVeil) return [];
+    const basePool =
+      view.zoneAccess.veilAccessTopOnly && view.veil.length > 0
+        ? [view.veil[view.veil.length - 1]!]
+        : view.veil;
+    const eligible = basePool.filter((c) => c.id !== excludedId);
     if (eligible.length === 0) return [];
     const ranked = [...eligible].sort((a, b) => {
       const score = (c: Card): number => {
@@ -445,7 +451,8 @@ function chooseWaterCourtResurface(
       if (diff !== 0) return diff;
       return a.id.localeCompare(b.id);
     });
-    return ranked.slice(0, Math.min(strength, ranked.length)).map((c) => c.id);
+    const maxCount = view.zoneAccess.veilAccessTopOnly ? 1 : strength;
+    return ranked.slice(0, Math.min(maxCount, ranked.length)).map((c) => c.id);
   };
 
   // Prefer Free Water Reader Bonus first (0 hand cost!)
@@ -785,6 +792,7 @@ function chooseRevealedBoardIntervention(
     centerCard.rank >= 7 &&
     (sac === null || sac.length >= 2 || sacContainsFutureLineage) &&
     !me.effectUsedThisTurn &&
+    !view.zoneAccess.disableBoardEarthReorder &&
     view.legalActions.includes('UseElementalEffect') &&
     view.legalActions.includes('StartEarthPeek')
   ) {
@@ -1322,6 +1330,7 @@ export function chooseStrategicTacticianCommand(
     // If holding a spare off-color strength 2+ Earth card and hand is full (>= maxHandSize), peek Left & Center!
     if (
       !me.effectUsedThisTurn &&
+      !view.zoneAccess.disableBoardEarthReorder &&
       (me.hand?.length ?? 0) >= view.ruleset.maxHandSize &&
       view.legalActions.includes('StartEarthPeek') &&
       view.legalActions.includes('UseElementalEffect')

@@ -39,16 +39,16 @@ OUT_MANIFEST = ROOT / "src" / "app" / "generated" / "nexus92Manifest.ts"
 for d in (OUT_SM, OUT_LG, OUT_BACKS, OUT_MANIFEST.parent):
     d.mkdir(parents=True, exist_ok=True)
 
-# Exact curated low-poly Major Arcana picks (matches canonical NEXUS_92_MASTER titles)
+# Exact curated low-poly Major Arcana picks (reconciled to Nov 26 Level 2 Game Blueprint & lowpoly filenames)
 MAJOR_EXACT: dict[str, str] = {
     "SUN-MAJ-00": "sunlight-major-00-the-sun-four-aces-convergence-candidate-01.png",
     "MOON-MAJ-00": "moonlight-major-00-the-moon-corrected-emissaries-recovered-canon-candidate-01.png",
     "SUN-MAJ-01": "sun-major-01-the-wise-final-candidate.png",
     "MOON-MAJ-01": "moon-major-01-the-daydreamer-physical-portals-candidate.png",
-    "SUN-MAJ-02": "sun-major-03-lucid-dreamer-final-candidate.png",
-    "MOON-MAJ-02": "moon-major-03-sheman-final-candidate.png",
-    "SUN-MAJ-03": "sun-major-02-the-connection-evolved-final-candidate.png",
-    "MOON-MAJ-03": "moon-major-02-the-reflection-evolved-final-candidate.png",
+    "SUN-MAJ-02": "sun-major-02-the-connection-evolved-final-candidate.png",
+    "MOON-MAJ-02": "moon-major-02-the-reflection-evolved-final-candidate.png",
+    "SUN-MAJ-03": "sun-major-03-lucid-dreamer-final-candidate.png",
+    "MOON-MAJ-03": "moon-major-03-sheman-final-candidate.png",
     "SUN-MAJ-04": "sun-major-04-sun-light-house-upgraded-final-candidate.png",
     "MOON-MAJ-04": "moon-major-04-split-moon-tower-upgraded-final-candidate.png",
     "SUN-MAJ-05": "sun-major-05-the-hidden-garden-final-candidate.png",
@@ -61,6 +61,21 @@ MAJOR_EXACT: dict[str, str] = {
     "MOON-MAJ-08": "moonlight-major-08-the-merkaba-space-vessel-lemuria-recovered-canon-candidate-01.png",
     "SUN-MAJ-09": "sunlight-major-09-dual-harmony-creators-visible-beings-recovered-canon-candidate-01.png",
     "MOON-MAJ-09": "moonlight-major-09-the-shechina-final-particle-recovered-canon-candidate-01.png",
+}
+
+# Level 2 Game Blueprint reconciliation: swap 02 <-> 03 metadata from older NEXUS_92_MASTER.json
+# so Connection/Reflection sit at 02 and Champions Lucid Dreamer/She-Man sit at 03 (matching lowpoly filenames!)
+BLUEPRINT_META_SWAP: dict[str, str] = {
+    "SUN-MAJ-02": "SUN-MAJ-03",
+    "SUN-MAJ-03": "SUN-MAJ-02",
+    "MOON-MAJ-02": "MOON-MAJ-03",
+    "MOON-MAJ-03": "MOON-MAJ-02",
+}
+BLUEPRINT_TITLE_OVERRIDES: dict[str, str] = {
+    "SUN-MAJ-04": "SUN LIGHTHOUSE",
+    "MOON-MAJ-03": "SHE-MAN",
+    "MOON-MAJ-05": "GARDEN GATES",
+    "MOON-MAJ-07": "DEATH / REBIRTH",
 }
 
 # Curated low-poly Moon Fire & Water picks from 03-minors-moon/
@@ -235,6 +250,7 @@ def main() -> None:
     # 2. Compile all 92 Sun & Moon cards from C:/P6/lowpoly
     raw = json.loads(MASTER_JSON.read_text(encoding="utf-8"))
     cards = raw["cards"]
+    raw_by_id = {c["id"]: c for c in cards}
     entries = []
 
     total_sm_bytes = 0
@@ -243,6 +259,7 @@ def main() -> None:
 
     for c in cards:
         cid = c["id"]
+        meta_src = raw_by_id.get(BLUEPRINT_META_SWAP.get(cid, cid), c)
         deck = str(c["deck"]).lower()
         arcana = c["arcana"]
         rank = int(c["rank"])
@@ -272,6 +289,7 @@ def main() -> None:
             lg_url = f"/cards/lg/{slug}.webp"
             source_file = src.name
 
+        printed_title = BLUEPRINT_TITLE_OVERRIDES.get(cid, meta_src["printed_title"])
         entries.append(
             {
                 "id": cid,
@@ -280,10 +298,10 @@ def main() -> None:
                 "element": element,
                 "lineage": lineage,
                 "rank": rank,
-                "printedTitle": c["printed_title"],
+                "printedTitle": printed_title,
                 "pairedCard": c["paired_card"],
-                "lifecycle": c["lifecycle"],
-                "coreMeaning": c["core_meaning"],
+                "lifecycle": meta_src["lifecycle"],
+                "coreMeaning": meta_src["core_meaning"],
                 "hasArtwork": has_art,
                 "smUrl": sm_url,
                 "lgUrl": lg_url,

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { ELEMENT_META } from '../../engine/index.js';
+import { ELEMENT_META, getMajorSpec } from '../../engine/index.js';
 import { NEXUS_92_BY_ID } from '../generated/nexus92Manifest.js';
 import type { ZoomInspectPayload } from './TarotCard.js';
 
@@ -23,6 +23,7 @@ export function CardZoomModal({
 
   const elMeta = card.element ? ELEMENT_META[card.element] : null;
   const paired = card.pairedCard ? NEXUS_92_BY_ID[card.pairedCard] : null;
+  const majorSpec = card.cardId ? getMajorSpec(card.cardId) : null;
   const imgSrc = card.lgUrl ?? card.smUrl;
 
   return (
@@ -100,6 +101,19 @@ export function CardZoomModal({
               </div>
             )}
           </div>
+
+          {majorSpec && (
+            <div className="card-zoom-lore" data-testid="card-zoom-level2-spec">
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <span className="metric-label">Level 2 Major Ability</span>
+                <span className={`badge ${majorSpec.specStatus === 'agreed' ? 'badge-ok' : 'badge-warn'}`}>
+                  {majorSpec.specStatus.toUpperCase()}
+                  {majorSpec.championElement ? ` · ${ELEMENT_META[majorSpec.championElement].label} Champion` : ''}
+                </span>
+              </div>
+              <p>{majorSpec.abilitySummary}</p>
+            </div>
+          )}
 
           {card.coreMeaning && card.coreMeaning.trim().toLowerCase() !== 'unresolved' && (
             <div className="card-zoom-lore">

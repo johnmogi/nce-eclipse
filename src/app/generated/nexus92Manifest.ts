@@ -99,14 +99,14 @@ export const NEXUS_92_CARDS: readonly Nexus92CardMeta[] = [
     "element": null,
     "lineage": "major",
     "rank": 2,
-    "printedTitle": "THE LUCID DREAMER",
+    "printedTitle": "CONNECTION",
     "pairedCard": "MOON-MAJ-02",
     "lifecycle": "SKETCH_READY",
-    "coreMeaning": "Conscious dreaming as creation; awake inside the dream, weaving reality.",
+    "coreMeaning": "Separation becomes communication; contact made across a reflective threshold.",
     "hasArtwork": true,
     "smUrl": "/cards/sm/sun-maj-02.webp",
     "lgUrl": "/cards/lg/sun-maj-02.webp",
-    "sourceFile": "sun-major-03-lucid-dreamer-final-candidate.png"
+    "sourceFile": "sun-major-02-the-connection-evolved-final-candidate.png"
   },
   {
     "id": "MOON-MAJ-02",
@@ -115,14 +115,14 @@ export const NEXUS_92_CARDS: readonly Nexus92CardMeta[] = [
     "element": null,
     "lineage": "major",
     "rank": 2,
-    "printedTitle": "THE SHEMAN",
+    "printedTitle": "THE REFLECTION",
     "pairedCard": "SUN-MAJ-02",
     "lifecycle": "SKETCH_READY",
-    "coreMeaning": "Indigenous she-magician channels divine force into Earth; spirit grounded into matter.",
+    "coreMeaning": "Two mirrored beings recognize across separation; yearning, not union.",
     "hasArtwork": true,
     "smUrl": "/cards/sm/moon-maj-02.webp",
     "lgUrl": "/cards/lg/moon-maj-02.webp",
-    "sourceFile": "moon-major-03-sheman-final-candidate.png"
+    "sourceFile": "moon-major-02-the-reflection-evolved-final-candidate.png"
   },
   {
     "id": "SUN-MAJ-03",
@@ -131,14 +131,14 @@ export const NEXUS_92_CARDS: readonly Nexus92CardMeta[] = [
     "element": null,
     "lineage": "major",
     "rank": 3,
-    "printedTitle": "CONNECTION",
+    "printedTitle": "THE LUCID DREAMER",
     "pairedCard": "MOON-MAJ-03",
     "lifecycle": "SKETCH_READY",
-    "coreMeaning": "Separation becomes communication; contact made across a reflective threshold.",
+    "coreMeaning": "Conscious dreaming as creation; awake inside the dream, weaving reality.",
     "hasArtwork": true,
     "smUrl": "/cards/sm/sun-maj-03.webp",
     "lgUrl": "/cards/lg/sun-maj-03.webp",
-    "sourceFile": "sun-major-02-the-connection-evolved-final-candidate.png"
+    "sourceFile": "sun-major-03-lucid-dreamer-final-candidate.png"
   },
   {
     "id": "MOON-MAJ-03",
@@ -147,14 +147,14 @@ export const NEXUS_92_CARDS: readonly Nexus92CardMeta[] = [
     "element": null,
     "lineage": "major",
     "rank": 3,
-    "printedTitle": "THE REFLECTION",
+    "printedTitle": "SHE-MAN",
     "pairedCard": "SUN-MAJ-03",
     "lifecycle": "SKETCH_READY",
-    "coreMeaning": "Two mirrored beings recognize across separation; yearning, not union.",
+    "coreMeaning": "Indigenous she-magician channels divine force into Earth; spirit grounded into matter.",
     "hasArtwork": true,
     "smUrl": "/cards/sm/moon-maj-03.webp",
     "lgUrl": "/cards/lg/moon-maj-03.webp",
-    "sourceFile": "moon-major-02-the-reflection-evolved-final-candidate.png"
+    "sourceFile": "moon-major-03-sheman-final-candidate.png"
   },
   {
     "id": "SUN-MAJ-04",
@@ -163,7 +163,7 @@ export const NEXUS_92_CARDS: readonly Nexus92CardMeta[] = [
     "element": null,
     "lineage": "major",
     "rank": 4,
-    "printedTitle": "THE SUNLIGHT HOUSE",
+    "printedTitle": "SUN LIGHTHOUSE",
     "pairedCard": "MOON-MAJ-04",
     "lifecycle": "SKETCH_READY",
     "coreMeaning": "Sanctuary of joy, clarity, harmony; luminous spiritual dwelling in the ocean.",
@@ -211,7 +211,7 @@ export const NEXUS_92_CARDS: readonly Nexus92CardMeta[] = [
     "element": null,
     "lineage": "major",
     "rank": 5,
-    "printedTitle": "THE GARDEN GATE",
+    "printedTitle": "GARDEN GATES",
     "pairedCard": "SUN-MAJ-05",
     "lifecycle": "CONCEPTUAL",
     "coreMeaning": "Garden Gate — threshold of passage, the opening into the hidden realm.",
@@ -275,7 +275,7 @@ export const NEXUS_92_CARDS: readonly Nexus92CardMeta[] = [
     "element": null,
     "lineage": "major",
     "rank": 7,
-    "printedTitle": "DECAY-REBIRTH",
+    "printedTitle": "DEATH / REBIRTH",
     "pairedCard": "SUN-MAJ-07",
     "lifecycle": "SKETCH_READY",
     "coreMeaning": "Decay is the hidden architecture of rebirth; death as dimensional transition, matter reorganizes into new life.",

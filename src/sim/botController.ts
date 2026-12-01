@@ -205,7 +205,12 @@ function buildFairElementalPayload(
   excludedVeilCardId: string | null
 ): ElementalEffectPayload | null {
   if (element === 'water') {
-    const eligibleVeil = view.veil.filter((c) => c.id !== excludedVeilCardId);
+    if (!view.zoneAccess.canResurfaceFromVeil) return null;
+    const rawPool =
+      view.zoneAccess.veilAccessTopOnly && view.veil.length > 0
+        ? [view.veil[view.veil.length - 1]!]
+        : view.veil;
+    const eligibleVeil = rawPool.filter((c) => c.id !== excludedVeilCardId);
     if (eligibleVeil.length === 0) return null;
     const ranked = [...eligibleVeil].sort((a, b) => {
       const scoreA = cardMatchesFutureLineage(bot, a, view.ruleset) ? 10 : 0;
@@ -213,7 +218,8 @@ function buildFairElementalPayload(
       if (scoreA !== scoreB) return scoreB - scoreA;
       return b.id.localeCompare(a.id);
     });
-    const selected = ranked.slice(0, Math.min(strength, ranked.length)).map((c) => c.id);
+    const maxCount = view.zoneAccess.veilAccessTopOnly ? 1 : strength;
+    const selected = ranked.slice(0, Math.min(maxCount, ranked.length)).map((c) => c.id);
     return { targetZone: 'veil', targetCardIds: selected };
   }
 
@@ -222,7 +228,8 @@ function buildFairElementalPayload(
       return { targetZone: 'board', targetBoardSlots: ['center'] };
     }
     if (view.daysCount >= 4) {
-      const count = Math.min(strength, view.daysCount - 2);
+      const cap = view.zoneAccess.veilAccessTopOnly ? 1 : strength;
+      const count = Math.min(cap, view.daysCount - 2);
       if (count >= 1) return { targetZone: 'days', daysCount: count };
     }
     return null;

@@ -1,5 +1,6 @@
 import { areEclipsePair, rankToName, rankToShort } from './cards.js';
 import { makeEvent } from './event-helpers.js';
+import { getChampionMajorForElement } from './major-registry.js';
 import type {
   BoardState,
   BoardTargetSlot,
@@ -223,11 +224,19 @@ function awardClassicEclipse(
     earnedOnTurn: ctx.turn
   };
 
+  // Level 2 Persistent Elemental Champion acquisition:
+  // Completing a qualifying Sun/Moon Eclipse grants the active player's Primary Ace Champion (duplicate-safe).
+  const isLevel2SunMoon = ctx.ruleset.deckProfile === 'nexus-92';
+  const championSpec = isLevel2SunMoon ? getChampionMajorForElement(activePlayer.primaryElement) : null;
+  const newlyAcquiredChampion =
+    championSpec && !activePlayer.championPatronId ? championSpec : null;
+
   const updatedPlayer: PlayerState = {
     ...activePlayer,
     eclipseCount: activePlayer.eclipseCount + 1,
     eclipseBonusVP: activePlayer.eclipseBonusVP + bonusVP,
-    eclipseTrophies: [...existingTrophies, trophy]
+    eclipseTrophies: [...existingTrophies, trophy],
+    championPatronId: activePlayer.championPatronId ?? championSpec?.id ?? null
   };
   ctx.players[ctx.activePlayerIndex] = updatedPlayer;
 
@@ -238,9 +247,9 @@ function awardClassicEclipse(
       type: 'EclipseFormed',
       affectedCardIds: [residentCard.id, arrivingCard.id],
       source,
-      reason: 'classic-court-eclipse',
+      reason: isLevel2SunMoon ? 'sun-moon-eclipse' : 'classic-court-eclipse',
       visibility: 'public',
-      summary: `ECLIPSE! ${activePlayer.name} aligned ${residentCard.label} (${residentCard.shortLabel}) + ${arrivingCard.label} (${arrivingCard.shortLabel}) → +${bonusVP} persistent Eclipse VP (${updatedPlayer.eclipseCount}/${required} Eclipses)!`,
+      summary: `ECLIPSE! ${activePlayer.name} aligned ${residentCard.label} (${residentCard.shortLabel}) + ${arrivingCard.label} (${arrivingCard.shortLabel}) → +${bonusVP} persistent Eclipse VP (${updatedPlayer.eclipseCount}/${required} Eclipses)${newlyAcquiredChampion ? ` · Acquired Champion ${newlyAcquiredChampion.title} (+1 ${activePlayer.primaryElement})` : ''}!`,
       payload: {
         residentCardId: residentCard.id,
         arrivingCardId: arrivingCard.id,
@@ -253,6 +262,7 @@ function awardClassicEclipse(
         disposition,
         keptCardIds,
         veiledCardIds: veiledIds,
+        championAcquiredId: newlyAcquiredChampion?.id ?? null,
         trophy,
         provenance
       }
@@ -304,9 +314,10 @@ export function findMatchingEclipsePartnerOnBoard(
     ...ctx.boardCenter
   ].filter((id) => id !== candidate.id && isMajorCard(ctx.cards[id]));
 
+  const pairingPolicy = ctx.ruleset.majorEclipsePairingPolicy ?? 'paired_number';
   for (const id of boardMajorIds) {
     const other = ctx.cards[id]!;
-    if (areEclipsePair(candidate, other)) {
+    if (areEclipsePair(candidate, other, pairingPolicy)) {
       return other;
     }
   }
@@ -323,6 +334,7 @@ export function evaluateCombos(ctx: MajorMutableBoard): GameOutcome | undefined 
 
   // 1. Check Eclipse
   if (ctx.ruleset.features.eclipse) {
+    const pairingPolicy = ctx.ruleset.majorEclipsePairingPolicy ?? 'paired_number';
     const boardMajorIds = [
       ...ctx.boardParallel,
       ...ctx.boardEvent,
@@ -334,7 +346,7 @@ export function evaluateCombos(ctx: MajorMutableBoard): GameOutcome | undefined 
       const a = ctx.cards[boardMajorIds[i]!]!;
       for (let j = i + 1; j < boardMajorIds.length; j++) {
         const b = ctx.cards[boardMajorIds[j]!]!;
-        if (areEclipsePair(a, b)) {
+        if (areEclipsePair(a, b, pairingPolicy)) {
           eclipsedPair = [a, b];
           break;
         }

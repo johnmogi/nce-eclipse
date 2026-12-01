@@ -9,7 +9,11 @@ import {
 import { NEXUS_92_CARDS } from '../generated/nexus92Manifest.js';
 import { CardBack } from './CardBack.js';
 import { CardZoomModal } from './CardZoomModal.js';
-import { TarotCard, type ZoomInspectPayload } from './TarotCard.js';
+import {
+  buildZoomPayloadFromMaster,
+  TarotCard,
+  type ZoomInspectPayload
+} from './TarotCard.js';
 
 type DeckTab = 'gallery92' | 'tracker';
 type GalleryFilter = 'all' | 'majors' | 'minors' | 'sunlight' | 'moonlight' | 'ready' | 'pending';
@@ -138,29 +142,7 @@ export function DeckView({ view, viewer }: { view: ProjectedGameView; viewer: Vi
                     : `${meta.lineage.toUpperCase()} · ${meta.hasArtwork ? 'READY' : 'PENDING'}`
                 }
                 subtitle={meta.pairedCard}
-                onClick={() =>
-                  setZoomCard({
-                    title: meta.printedTitle,
-                    shortLabel:
-                      meta.arcana === 'Major'
-                        ? String(meta.rank).padStart(2, '0')
-                        : meta.rank === 1
-                          ? 'A'
-                          : String(meta.rank),
-                    element: meta.element,
-                    color: meta.deck === 'sunlight' ? 'red' : 'black',
-                    vp: meta.arcana === 'Minor' ? (meta.rank <= 3 ? 1 : meta.rank <= 6 ? 2 : 3) : 0,
-                    deck: meta.deck,
-                    arcana: meta.arcana,
-                    lineage: meta.lineage,
-                    pairedCard: meta.pairedCard,
-                    coreMeaning: meta.coreMeaning,
-                    lgUrl: meta.lgUrl,
-                    smUrl: meta.smUrl,
-                    hasArtwork: meta.hasArtwork,
-                    lifecycle: meta.lifecycle
-                  })
-                }
+                onClick={() => setZoomCard(buildZoomPayloadFromMaster(meta))}
                 onZoom={(p) => setZoomCard(p)}
               />
             ))}

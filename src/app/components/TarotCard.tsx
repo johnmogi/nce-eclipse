@@ -5,6 +5,7 @@ export type TarotCardSize = 'mini' | 'sm' | 'hand' | 'board' | 'spotlight' | 'ga
 export type CardSkinMode = 'illustrated' | 'classic';
 
 export interface ZoomInspectPayload {
+  readonly cardId?: string;
   readonly title: string;
   readonly classicLabel?: string;
   readonly shortLabel: string;
@@ -61,6 +62,7 @@ function FallbackTarotVector({
 export function buildZoomPayloadFromEngineCard(card: Card): ZoomInspectPayload {
   const art = getVisualCardArt(card.id);
   return {
+    cardId: art?.id ?? card.id,
     title: art ? art.printedTitle : card.label,
     classicLabel: card.label,
     shortLabel: card.shortLabel,
@@ -89,6 +91,7 @@ export function buildZoomPayloadFromMaster(meta: Nexus92CardMeta): ZoomInspectPa
         ? 'A'
         : String(meta.rank);
   return {
+    cardId: meta.id,
     title: meta.printedTitle,
     shortLabel: elMeta ? `${rankShort}${elMeta.suitSymbol}` : `${rankShort} ☀`,
     element: meta.element,

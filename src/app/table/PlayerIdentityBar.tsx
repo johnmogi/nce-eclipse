@@ -1,4 +1,9 @@
-import { ELEMENT_META, type ProjectedGameView, type ProjectedPlayerView } from '../../engine/index.js';
+import {
+  ELEMENT_META,
+  getMajorSpec,
+  type ProjectedGameView,
+  type ProjectedPlayerView
+} from '../../engine/index.js';
 import type { PlayControlMode } from '../../sim/botController.js';
 import {
   buildZoomPayloadFromEngineCard,
@@ -182,6 +187,18 @@ export function PlayerIdentityBar({
                     {p.eclipseBonusVP > 0 ? ` (+${p.eclipseBonusVP} VP)` : ''}
                   </span>
                 )}
+                {p.championPatronId && (() => {
+                  const champ = getMajorSpec(p.championPatronId);
+                  return champ ? (
+                    <span
+                      className="badge badge-warn"
+                      data-testid={`player-champion-pill-${p.id}`}
+                      title={champ.abilitySummary}
+                    >
+                      👑 {champ.title} (+1 {ELEMENT_META[p.primaryElement].label})
+                    </span>
+                  ) : null;
+                })()}
                 {p.activeCourtAuraVP > 0 && (
                   <span
                     className="badge badge-ok"

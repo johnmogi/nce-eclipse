@@ -4,6 +4,7 @@ import {
   getAvailableReaderBonusesForTurn
 } from '../engine/elemental-effects.js';
 import { isEligibleEvolution } from '../engine/evolution.js';
+import { computeActiveMajorModifiers } from '../engine/major-registry.js';
 import { getActiveCourtAuraVP } from '../engine/majors.js';
 import { projectView } from '../engine/visibility.js';
 import { chooseFairBotCommand } from './botController.js';
@@ -130,9 +131,17 @@ function buildElementalPayloadForAgent(
   element: Element,
   strength: number
 ): ElementalEffectPayload | null {
+  const majorMods = computeActiveMajorModifiers({
+    ruleset: state.ruleset,
+    board: state.board,
+    majorPending: state.majorPending
+  });
+
   if (element === 'water') {
     if (state.veil.length === 0) return null;
-    const rankedVeil = [...state.veil].sort((a, b) => {
+    const pool =
+      majorMods.veilAccess === 'top_only' ? [state.veil[state.veil.length - 1]!] : state.veil;
+    const rankedVeil = [...pool].sort((a, b) => {
       const ca = state.cards[a]!;
       const cb = state.cards[b]!;
       const scoreA = cardMatchesFutureLineage(player, ca, state.ruleset) ? 10 : 0;
@@ -140,7 +149,8 @@ function buildElementalPayloadForAgent(
       if (scoreA !== scoreB) return scoreB - scoreA;
       return b.localeCompare(a);
     });
-    const selected = rankedVeil.slice(0, Math.min(strength, rankedVeil.length));
+    const maxCount = majorMods.veilAccess === 'top_only' ? 1 : strength;
+    const selected = rankedVeil.slice(0, Math.min(maxCount, rankedVeil.length));
     return { targetZone: 'veil', targetCardIds: selected };
   }
 
@@ -149,7 +159,8 @@ function buildElementalPayloadForAgent(
       return { targetZone: 'board', targetBoardSlots: ['center'] };
     }
     if (state.days.length >= 4) {
-      const count = Math.min(strength, state.days.length - 2);
+      const cap = majorMods.daysAccessTopOnly ? 1 : strength;
+      const count = Math.min(cap, state.days.length - 2);
       if (count >= 1) return { targetZone: 'days', daysCount: count };
     }
     return null;
@@ -160,8 +171,9 @@ function buildElementalPayloadForAgent(
       return { targetZone: 'board', targetBoardSlots: ['center'] };
     }
     if (state.days.length >= 2) {
-      const count = Math.min(strength, state.days.length);
-      return { targetZone: 'days', daysCount: count };
+      const cap = majorMods.daysAccessTopOnly ? 1 : strength;
+      const count = Math.min(cap, state.days.length);
+      if (count >= 1) return { targetZone: 'days', daysCount: count };
     }
     return null;
   }

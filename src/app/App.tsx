@@ -31,9 +31,12 @@ import {
 import { runSimulationBatch, type BatchSimulationSummary } from '../sim/runner.js';
 import { DeckView } from './components/DeckView.js';
 import { InspectorDrawer } from './components/InspectorDrawer.js';
+import { MainMenu } from './components/MainMenu.js';
 import { RulesView, type RulesDraftState } from './components/RulesView.js';
 import { SavedGamesPanel } from './components/SavedGamesPanel.js';
 import { SimulationLabView } from './components/SimulationLabView.js';
+import { SplashScreen } from './components/SplashScreen.js';
+import { TutorialAdvisorBar } from './components/TutorialAdvisorBar.js';
 import { PlayTable } from './table/PlayTable.js';
 import {
   getElementalTargetContext,
@@ -172,6 +175,21 @@ export function App() {
   const [storageKind, setStorageKind] = useState<string>('local');
   const [notice, setNotice] = useState<string | null>(null);
   const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
+
+  // Entry experience: Short Splash -> Pre-Game Main Menu -> Tabletop (bypassed cleanly via ?table=1)
+  const [entryScreen, setEntryScreen] = useState<'splash' | 'menu' | 'app'>(() => {
+    if (typeof window === 'undefined') return 'app';
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('table') === '1' || params.get('direct') === '1') return 'app';
+    if (params.get('menu') === '1') return 'menu';
+    try {
+      if (window.sessionStorage.getItem('nce.splashSeen') === '1') return 'menu';
+    } catch {
+      // ignore storage errors
+    }
+    return 'splash';
+  });
+  const [advisorVisible, setAdvisorVisible] = useState<boolean>(false);
 
   const [rulesDraft, setRulesDraft] = useState<RulesDraftState>(() =>
     rulesetToDraft(RULESET_PRESETS[DEFAULT_PRESET_ID]!)
@@ -813,11 +831,76 @@ export function App() {
   const prototypePresets = Object.values(RULESET_PRESETS).filter((r) => r.category === 'prototype');
   const tutorialPresets = Object.values(RULESET_PRESETS).filter((r) => r.category === 'tutorial');
 
+  if (entryScreen === 'splash') {
+    return (
+      <SplashScreen
+        onDone={() => {
+          try {
+            window.sessionStorage.setItem('nce.splashSeen', '1');
+          } catch {
+            // ignore
+          }
+          setEntryScreen('menu');
+        }}
+      />
+    );
+  }
+
+  if (entryScreen === 'menu') {
+    return (
+      <MainMenu
+        savedSessions={savedSessions}
+        onStartSunMoon={({ controlMode: mode, seed: custom }) => {
+          setControlMode(mode);
+          setAdvisorVisible(false);
+          const preset = RULESET_PRESETS['nexus-92-sun-moon']!;
+          startNewGame(preset, custom || DEFAULT_SEED);
+          setTab('play');
+          setEntryScreen('app');
+        }}
+        onStartTutorial={() => {
+          setControlMode('human-vs-bot');
+          setAdvisorVisible(true);
+          const preset = RULESET_PRESETS['nexus-92-sun-moon']!;
+          startNewGame(preset, 'nexus-tutorial-01');
+          setTab('play');
+          setEntryScreen('app');
+        }}
+        onStartClassic={({ controlMode: mode }) => {
+          setControlMode(mode);
+          setAdvisorVisible(false);
+          const preset = RULESET_PRESETS['poker-proto-e']!;
+          startNewGame(preset, DEFAULT_SEED);
+          setTab('play');
+          setEntryScreen('app');
+        }}
+        onOpenGallery={() => {
+          setTab('deck');
+          setEntryScreen('app');
+        }}
+        onResumeSession={(session) => {
+          handleResumeSavedSession(session);
+          setTab('play');
+          setEntryScreen('app');
+        }}
+      />
+    );
+  }
+
   return (
     <div className="app-shell">
       {/* Sleek 1-Row Play Header */}
       <header className="topbar topbar-compact">
         <div className="toolbar-group">
+          <button
+            type="button"
+            className="btn btn-sm"
+            data-testid="open-main-menu-btn"
+            title="Return to Main Menu"
+            onClick={() => setEntryScreen('menu')}
+          >
+            ⌂ Menu
+          </button>
           {tab !== 'play' && (
             <button
               type="button"
@@ -904,6 +987,17 @@ export function App() {
             </button>
           )}
 
+          {tab === 'play' && (
+            <button
+              type="button"
+              className={`btn btn-sm ${advisorVisible ? 'btn-active' : ''}`}
+              data-testid="toggle-advisor-btn"
+              title="Toggle live step-by-step Tutorial Advisor"
+              onClick={() => setAdvisorVisible((v) => !v)}
+            >
+              🧭 Advisor
+            </button>
+          )}
           <button
             type="button"
             className={`btn btn-sm ${tab === 'deck' ? 'btn-active' : ''}`}
@@ -1144,6 +1238,13 @@ export function App() {
       )}
       {notice && <div className="banner-warn">{notice}</div>}
       {copyFeedback && <div className="banner-ok">{copyFeedback}</div>}
+      {tab === 'play' && advisorVisible && (
+        <TutorialAdvisorBar
+          view={displayedView}
+          humanPlayerId={HUMAN_PLAYER_ID}
+          onDismiss={() => setAdvisorVisible(false)}
+        />
+      )}
 
       {tab === 'play' && (
         <div className={inspectorOpen ? 'stage-with-drawer' : 'stage-single'}>

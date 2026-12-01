@@ -520,6 +520,18 @@ export function PlayTable({
         }}
       />
 
+      {/* ACTIVE LEVEL 2 MAJOR EFFECTS BANNER */}
+      {view.activeMajorEffects.length > 0 && (
+        <div className="active-majors-strip" data-testid="active-majors-strip">
+          <span className="badge badge-warn">✦ Active Major</span>
+          {view.activeMajorEffects.map((m) => (
+            <span key={m.id} className="active-major-item">
+              <strong>{m.title}:</strong> {m.abilitySummary}
+            </span>
+          ))}
+        </div>
+      )}
+
       {/* SHARED TABLE ZONES (DECK OF DAYS · EVENT/CENTER/PARALLEL · VEIL) */}
       <SharedBoard
         view={view}
