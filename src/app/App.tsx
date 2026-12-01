@@ -59,7 +59,7 @@ import {
 
 type ActiveTab = 'play' | 'deck' | 'rules' | 'lab';
 
-const DEFAULT_PRESET_ID = 'poker-proto-e';
+const DEFAULT_PRESET_ID = 'poker-proto-e-target-choice';
 const DEFAULT_SEED = 'eclipse-me-001';
 const HUMAN_PLAYER_ID = 'p1';
 
@@ -77,6 +77,7 @@ function rulesetToDraft(r: Ruleset): RulesDraftState {
     catalystTrigger: r.catalystTrigger ?? 'off',
     catalystCardCount: r.catalystCardCount ?? 9,
     catalystDestination: r.catalystDestination ?? 'veil',
+    selectableReadingTarget: Boolean(r.selectableReadingTarget),
     startHand: r.startingHandSize,
     maxHand: r.maxHandSize,
     preventSetupEvolution: Boolean(r.preventSetupEvolution),
@@ -755,6 +756,7 @@ export function App() {
       catalystTrigger: rulesDraft.catalystTrigger,
       catalystCardCount: rulesDraft.catalystCardCount,
       catalystDestination: rulesDraft.catalystDestination,
+      selectableReadingTarget: rulesDraft.selectableReadingTarget,
       startingHandSize: rulesDraft.startHand,
       maxHandSize: rulesDraft.maxHand,
       preventSetupEvolution: rulesDraft.preventSetupEvolution,

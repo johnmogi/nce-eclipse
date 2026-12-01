@@ -430,6 +430,54 @@ export function ActionDock({
             </button>
           </div>
         </div>
+      ) : view.phase === 'AWAITING_TARGET_SELECTION' ? (
+        <div className="action-stack" data-testid="target-selection-panel">
+          <div className="action-row">
+            <div>
+              <h2 className="decision-title">
+                Choose Your Target Card — Point at Left or Center
+              </h2>
+              <div className="brand-sub">
+                Click either concealed card on the Board (or below) for the Reader to peek at; the
+                other card becomes your Event modifier. You may also play an Earth/Elemental card
+                from your hand first.
+              </div>
+            </div>
+            <div className="toolbar-group">
+              <button
+                type="button"
+                className="btn btn-primary"
+                data-testid="choose-target-left-btn"
+                disabled={!canActAsActivePlayer}
+                onClick={() =>
+                  onSendCommand({
+                    type: 'ChooseReadingTarget',
+                    playerId: view.activePlayerId,
+                    slot: 'event'
+                  })
+                }
+              >
+                Point at Left Slot
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                data-testid="choose-target-center-btn"
+                disabled={!canActAsActivePlayer}
+                onClick={() =>
+                  onSendCommand({
+                    type: 'ChooseReadingTarget',
+                    playerId: view.activePlayerId,
+                    slot: 'center'
+                  })
+                }
+              >
+                Point at Center Slot
+              </button>
+            </div>
+          </div>
+          {renderElementalConfirmControls('target-select-elemental-confirm-btn')}
+        </div>
       ) : view.phase === 'AWAITING_READING' && view.currentReading ? (
         <div className="action-row">
           <div>
@@ -441,11 +489,21 @@ export function ActionDock({
                 : `Waiting for ${view.currentReading.readerName}’s Reading`}
             </h2>
             <div className="brand-sub">
-              {canActAsReader
-                ? isEventCardRewardPolicy(view.ruleset.readerBonusPolicy)
-                  ? `You can see Center above. Tell the truth or bluff — if they follow your advice, you can claim or swap for the Event card.`
-                  : 'You can see Center above. Tell the truth or bluff — if they follow your advice, you earn a free bonus next turn.'
-                : 'Center stays face-down until the Reader says GOOD or BAD.'}
+              {(() => {
+                const targetEv = [...view.events]
+                  .reverse()
+                  .find((e) => e.type === 'ReadingTargetSelected' && e.turn === view.turn);
+                const targetNote = targetEv
+                  ? targetEv.payload?.swapped
+                    ? `${activePlayer.name} pointed at Left (swapped into Center for your peek). `
+                    : `${activePlayer.name} pointed at Center. `
+                  : '';
+                return canActAsReader
+                  ? isEventCardRewardPolicy(view.ruleset.readerBonusPolicy)
+                    ? `${targetNote}You can see Center above. Tell the truth or bluff — if they follow your advice, you can claim or swap for the Event card.`
+                    : `${targetNote}You can see Center above. Tell the truth or bluff — if they follow your advice, you earn a free bonus next turn.`
+                  : `${targetNote}Center stays face-down until the Reader says GOOD or BAD.`;
+              })()}
             </div>
           </div>
           <div className="toolbar-group">

@@ -650,6 +650,34 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
     return true;
   };
 
+  const canOpenTargetSelection = (): boolean =>
+    Boolean(state.ruleset.selectableReadingTarget) &&
+    state.ruleset.features.readings &&
+    !eventRevealed &&
+    !centerRevealed &&
+    !centerAbandoned &&
+    boardEvent.length > 0 &&
+    boardCenter.length > 0 &&
+    !isMajorCard(state.cards[boardEvent[0]!]) &&
+    !isMajorCard(state.cards[boardCenter[0]!]);
+
+  const openReadingOrTargetSelection = (centerCardForReading: Card): void => {
+    if (canOpenTargetSelection()) {
+      currentReading = null;
+      phase = 'AWAITING_TARGET_SELECTION';
+      return;
+    }
+    currentReading = createReadingForTurn(
+      players,
+      activePlayerIndex,
+      centerCardForReading,
+      turn,
+      round,
+      state.ruleset
+    );
+    phase = 'AWAITING_READING';
+  };
+
   const dealFreshConcealedCenterForReading = (
     sourceName: string,
     deferReadingForPreElemental = false
@@ -688,15 +716,7 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
       currentReading = null;
       phase = 'AWAITING_ELEMENTAL_ACTION';
     } else {
-      currentReading = createReadingForTurn(
-        players,
-        activePlayerIndex,
-        nextCenterCard,
-        turn,
-        round,
-        state.ruleset
-      );
-      phase = 'AWAITING_READING';
+      openReadingOrTargetSelection(nextCenterCard);
     }
 
     newEvents.push(
@@ -709,7 +729,9 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
         visibility: 'public',
         summary: deferReadingForPreElemental
           ? `Turn ${turn} concealed card placed in Center (${nextCenterCard.backGroup} back). Optional Elemental Prep open before Reading.`
-          : `Turn ${turn} concealed card placed in Center (${nextCenterCard.backGroup} back). Waiting for ${reader.name}'s reading.`,
+          : phase === 'AWAITING_TARGET_SELECTION'
+            ? `Turn ${turn} concealed card placed in Center (${nextCenterCard.backGroup} back). Choose Left or Center for ${reader.name}'s reading.`
+            : `Turn ${turn} concealed card placed in Center (${nextCenterCard.backGroup} back). Waiting for ${reader.name}'s reading.`,
         payload: { from: 'days', to: 'center', concealed: true, backGroup: nextCenterCard.backGroup }
       })
     );
@@ -740,15 +762,7 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
       const existingCenterCard = state.cards[existingCenterId]!;
       if (state.ruleset.features.readings) {
         centerRevealed = false;
-        currentReading = createReadingForTurn(
-          players,
-          activePlayerIndex,
-          existingCenterCard,
-          turn,
-          round,
-          state.ruleset
-        );
-        phase = 'AWAITING_READING';
+        openReadingOrTargetSelection(existingCenterCard);
       } else {
         centerRevealed = true;
         currentReading = null;
@@ -1105,6 +1119,25 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
       }
     }
     return true;
+  };
+
+  const reconcilePostTargetSelectionMutation = (sourceName: string): void => {
+    if (populateEventSlotFromDays(sourceName)) return;
+    if (boardCenter.length === 0) {
+      if (days.length > 0) {
+        if (dealFreshConcealedCenterForReading(sourceName, false)) return;
+      }
+      if (boardCenter.length === 0) {
+        phase = resolvePostEncounterPhase();
+        return;
+      }
+    }
+    if (canOpenTargetSelection()) {
+      currentReading = null;
+      phase = 'AWAITING_TARGET_SELECTION';
+      return;
+    }
+    openReadingOrTargetSelection(state.cards[boardCenter[0]!]!);
   };
 
   /**
@@ -1504,15 +1537,7 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
             currentReading = null;
             phase = 'AWAITING_ELEMENTAL_ACTION';
           } else {
-            currentReading = createReadingForTurn(
-              players,
-              activePlayerIndex,
-              slidCard,
-              turn,
-              round,
-              state.ruleset
-            );
-            phase = 'AWAITING_READING';
+            openReadingOrTargetSelection(slidCard);
           }
           newEvents.push(
             makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
@@ -1524,7 +1549,9 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
               visibility: 'public',
               summary: canPrepAfterDecline
                 ? `Turn ${turn}: Right chamber card slid into Center (${slidCard.backGroup} back). Optional Elemental Prep open before Reading.`
-                : `Turn ${turn}: Right chamber card slid into Center (${slidCard.backGroup} back). Waiting for ${reader.name}'s reading.`,
+                : phase === 'AWAITING_TARGET_SELECTION'
+                  ? `Turn ${turn}: Right chamber card slid into Center (${slidCard.backGroup} back). Choose Left or Center for ${reader.name}'s reading.`
+                  : `Turn ${turn}: Right chamber card slid into Center (${slidCard.backGroup} back). Waiting for ${reader.name}'s reading.`,
               payload: { from: 'parallel', to: 'center', concealed: !centerRevealed }
             })
           );
@@ -1563,6 +1590,88 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
       } else {
         phase = resolvePostEncounterPhase();
       }
+      break;
+    }
+
+    case 'ChooseReadingTarget': {
+      if (state.phase !== 'AWAITING_TARGET_SELECTION') {
+        return fail(state, command, {
+          code: 'INVALID_PHASE',
+          message: `Cannot choose reading target during phase ${state.phase}.`
+        });
+      }
+      if (command.slot !== 'event' && command.slot !== 'center') {
+        return fail(state, command, {
+          code: 'INVALID_TARGET_SELECTION',
+          message: `Reading target must be "event" (Left) or "center" (Center), got "${String(command.slot)}".`
+        });
+      }
+      if (!canOpenTargetSelection()) {
+        return fail(state, command, {
+          code: 'INVALID_TARGET_SELECTION',
+          message: 'Both Left and Center must hold concealed Minor cards to choose a reading target.'
+        });
+      }
+
+      const swapped = command.slot === 'event';
+      if (swapped) {
+        const origEventId = boardEvent[0]!;
+        const origCenterId = boardCenter[0]!;
+        boardEvent = [origCenterId];
+        boardCenter = [origEventId];
+      }
+
+      const targetCenterId = boardCenter[0]!;
+      const targetCenterCard = state.cards[targetCenterId]!;
+      const modifierEventId = boardEvent[0]!;
+      const modifierEventCard = state.cards[modifierEventId]!;
+      const reader = players[(activePlayerIndex + 1) % players.length]!;
+
+      currentReading = createReadingForTurn(
+        players,
+        activePlayerIndex,
+        targetCenterCard,
+        turn,
+        round,
+        state.ruleset
+      );
+      phase = 'AWAITING_READING';
+
+      newEvents.push(
+        makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
+          actor: activePlayer.id,
+          type: 'ReadingTargetSelected',
+          affectedCardIds: [],
+          source: 'ChooseReadingTarget',
+          reason: swapped ? 'chose-left-swapped-to-center' : 'chose-center',
+          visibility: 'public',
+          summary: swapped
+            ? `${activePlayer.name} pointed at Left — Left & Center swapped roles; ${reader.name} will read the chosen card in Center (other becomes Event).`
+            : `${activePlayer.name} pointed at Center — ${reader.name} will read Center (Left remains Event).`,
+          payload: {
+            chosenSlot: command.slot,
+            swapped,
+            readerId: reader.id
+          }
+        })
+      );
+      newEvents.push(
+        makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
+          actor: activePlayer.id,
+          type: 'ReadingTargetSelected',
+          affectedCardIds: [targetCenterId, modifierEventId],
+          source: 'ChooseReadingTarget',
+          reason: 'reading-target-admin-detail',
+          visibility: 'admin_only',
+          summary: `[Admin] ${activePlayer.name} chose ${command.slot.toUpperCase()} → Reading target (Center): ${targetCenterCard.label}; Event modifier (Left): ${modifierEventCard.label}.`,
+          payload: {
+            chosenSlot: command.slot,
+            swapped,
+            targetCenterId,
+            modifierEventId
+          }
+        })
+      );
       break;
     }
 
@@ -2435,15 +2544,7 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
           currentReading = null;
           phase = 'AWAITING_ELEMENTAL_ACTION';
         } else {
-          currentReading = createReadingForTurn(
-            players,
-            activePlayerIndex,
-            state.cards[boardCenter[0]!]!,
-            turn,
-            round,
-            state.ruleset
-          );
-          phase = 'AWAITING_READING';
+          openReadingOrTargetSelection(state.cards[boardCenter[0]!]!);
         }
       } else {
         phase = resolvePostEncounterPhase();
@@ -2477,6 +2578,8 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
       if (!runComboCheck('UseElementalEffect')) {
         if (state.phase === 'AWAITING_EVENT_RESOLUTION') {
           reconcilePostRevealedBoardMutation('UseElementalEffect', prevEventId, prevCenterId);
+        } else if (state.phase === 'AWAITING_TARGET_SELECTION') {
+          reconcilePostTargetSelectionMutation('UseElementalEffect');
         } else if (state.phase === 'AWAITING_READING_DECISION') {
           reconcilePostReadingDecisionMutation('UseElementalEffect', prevCenterId);
         } else if (state.ruleset.elementalTiming === 'before_reading') {
@@ -2530,6 +2633,8 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
           } else {
             phase = resolvePostEncounterPhase();
           }
+        } else if (state.phase === 'AWAITING_TARGET_SELECTION') {
+          reconcilePostTargetSelectionMutation('UseReaderBonus');
         } else if (state.phase === 'AWAITING_READING_DECISION') {
           reconcilePostReadingDecisionMutation('UseReaderBonus', prevCenterId);
         } else if (state.phase === 'AWAITING_ABANDONED_CHOICE' && boardCenter.length === 0) {
@@ -3023,6 +3128,8 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
       if (!runComboCheck('CommitEarthReorder')) {
         if (returnPhase === 'AWAITING_EVENT_RESOLUTION') {
           reconcilePostRevealedBoardMutation('CommitEarthReorder', prevEventId, prevCenterId);
+        } else if (returnPhase === 'AWAITING_TARGET_SELECTION') {
+          reconcilePostTargetSelectionMutation('CommitEarthReorder');
         } else if (returnPhase === 'AWAITING_READING_DECISION') {
           reconcilePostReadingDecisionMutation('CommitEarthReorder', prevCenterId);
         } else if (returnPhase === 'AWAITING_ELEMENTAL_ACTION') {
@@ -3249,15 +3356,7 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
               currentReading = null;
               phase = 'AWAITING_ELEMENTAL_ACTION';
             } else {
-              currentReading = createReadingForTurn(
-                players,
-                activePlayerIndex,
-                slidCard,
-                turn,
-                round,
-                state.ruleset
-              );
-              phase = 'AWAITING_READING';
+              openReadingOrTargetSelection(slidCard);
             }
             newEvents.push(
               makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
@@ -3269,7 +3368,9 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
                 visibility: 'public',
                 summary: canPrep
                   ? `Turn ${turn}: Right chamber card slid into Center (${slidCard.backGroup} back). Optional Elemental Prep open before Reading.`
-                  : `Turn ${turn}: Right chamber card slid into Center (${slidCard.backGroup} back). Waiting for ${reader.name}'s reading.`,
+                  : phase === 'AWAITING_TARGET_SELECTION'
+                    ? `Turn ${turn}: Right chamber card slid into Center (${slidCard.backGroup} back). Choose Left or Center for ${reader.name}'s reading.`
+                    : `Turn ${turn}: Right chamber card slid into Center (${slidCard.backGroup} back). Waiting for ${reader.name}'s reading.`,
                 payload: { from: 'parallel', to: 'center', concealed: !centerRevealed }
               })
             );
@@ -3327,15 +3428,7 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
                 phase = 'AWAITING_ELEMENTAL_ACTION';
               } else {
                 centerRevealed = false;
-                currentReading = createReadingForTurn(
-                  players,
-                  activePlayerIndex,
-                  existingCenterCard,
-                  turn,
-                  round,
-                  state.ruleset
-                );
-                phase = 'AWAITING_READING';
+                openReadingOrTargetSelection(existingCenterCard);
               }
             }
           } else {
@@ -3527,15 +3620,7 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
                     boardEvent.length + boardCenter.length + boardParallel.length
                 });
               if (boardCenter.length > 0 && state.ruleset.features.readings && !canPrep) {
-                currentReading = createReadingForTurn(
-                  players,
-                  activePlayerIndex,
-                  state.cards[boardCenter[0]!]!,
-                  turn,
-                  round,
-                  state.ruleset
-                );
-                phase = 'AWAITING_READING';
+                openReadingOrTargetSelection(state.cards[boardCenter[0]!]!);
               } else if (boardCenter.length > 0 && canPrep) {
                 currentReading = null;
                 phase = 'AWAITING_ELEMENTAL_ACTION';
@@ -3712,15 +3797,7 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
             currentReading = null;
             phase = 'AWAITING_ELEMENTAL_ACTION';
           } else {
-            currentReading = createReadingForTurn(
-              players,
-              activePlayerIndex,
-              slidCard,
-              turn,
-              round,
-              state.ruleset
-            );
-            phase = 'AWAITING_READING';
+            openReadingOrTargetSelection(slidCard);
           }
           populateParallelSlotFromDays('turn-refill');
         } else if (boardCenter.length === 0 && days.length > 0) {
@@ -3742,15 +3819,7 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
               phase = 'AWAITING_ELEMENTAL_ACTION';
             } else {
               centerRevealed = false;
-              currentReading = createReadingForTurn(
-                players,
-                activePlayerIndex,
-                existingCenterCard,
-                turn,
-                round,
-                state.ruleset
-              );
-              phase = 'AWAITING_READING';
+              openReadingOrTargetSelection(existingCenterCard);
             }
           }
         } else {

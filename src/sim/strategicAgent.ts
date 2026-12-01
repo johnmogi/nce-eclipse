@@ -513,7 +513,14 @@ function chooseEarthReorderCommit(
     Boolean(view.board.event[0] && !view.board.event[0].hidden) &&
     Boolean(view.board.center[0] && !view.board.center[0].hidden);
   const isReadingDecision = !isRevealedEncounter && Boolean(view.currentReading);
-  const isEndTurnContext = !isRevealedEncounter && !isReadingDecision && view.board.center.length === 0;
+  const isTargetSelection =
+    !isRevealedEncounter &&
+    !isReadingDecision &&
+    Boolean(view.ruleset.selectableReadingTarget) &&
+    view.board.event.length > 0 &&
+    view.board.center.length > 0;
+  const isEndTurnContext =
+    !isRevealedEncounter && !isReadingDecision && !isTargetSelection && view.board.center.length === 0;
 
   // Tier-1 Days-only peek (1 card): decide keep-on-top vs move-to-bottom
   if (boardSlots.length === 0 && cards.length === 1) {
@@ -675,7 +682,7 @@ function chooseEarthReorderCommit(
           score += 220 + scoreCardForHand(me, simCtr, view.ruleset) * 20 - sacPenalty;
         }
       }
-    } else if (isReadingDecision && simEv) {
+    } else if ((isReadingDecision || isTargetSelection) && simEv) {
       // Pre-reveal Event quality: prefer Treasure (7-9) or Major Resonance in Event!
       const reality = eventCardToReality(simEv);
       if (reality === 'treasure' || reality === 'major_resonance') {
@@ -684,7 +691,7 @@ function chooseEarthReorderCommit(
         score -= 120;
       }
       if (simCtr) {
-        score += scoreCardForHand(me, simCtr, view.ruleset) * 12;
+        score += scoreCardForHand(me, simCtr, view.ruleset) * 16;
       }
     }
 
@@ -695,7 +702,7 @@ function chooseEarthReorderCommit(
         ? allBoardMajors.filter((m) => m.id !== eclipsePair![0].id && m.id !== eclipsePair![1].id)
         : allBoardMajors;
 
-      const willDrawThisTurn = isRevealedEncounter || isReadingDecision;
+      const willDrawThisTurn = isRevealedEncounter || isReadingDecision || isTargetSelection;
 
       if (willDrawThisTurn) {
         if (isMajorCard(nextTop) && remainingBoardMajors.some((m) => areEclipsePartners(nextTop, m))) {
@@ -1311,6 +1318,43 @@ export function chooseStrategicTacticianCommand(
       return { type: 'ClaimAbandonedCard', playerId: actorId };
     }
     return { type: 'DeclineAbandonedCard', playerId: actorId };
+  }
+
+  // 6b. Selectable Target Reading (Left vs. Center) — strictly visibility-safe!
+  if (view.phase === 'AWAITING_TARGET_SELECTION') {
+    // High-conviction Earth Triangulation / Eclipse strike before Reading if Major is in Immediate Future!
+    const earthComboCmd = chooseEarthTriangulationOrEclipsePeek(view, me, actorId);
+    if (earthComboCmd) return earthComboCmd;
+
+    // If holding a spare off-color strength 2+ Earth card and hand is full (>= maxHandSize), peek Left & Center!
+    if (
+      !me.effectUsedThisTurn &&
+      (me.hand?.length ?? 0) >= view.ruleset.maxHandSize &&
+      view.legalActions.includes('StartEarthPeek') &&
+      view.legalActions.includes('UseElementalEffect')
+    ) {
+      const spareEarth = pickBestHandCardForElement(me, 'earth', view.ruleset, {
+        minStrength: 2,
+        allowImmediateEvo: false,
+        allowFutureLineage: false
+      });
+      if (spareEarth) {
+        return {
+          type: 'StartEarthPeek',
+          playerId: actorId,
+          sourceCardId: spareEarth.card.id,
+          targetBoardSlots: ['event', 'center'],
+          daysCount: 0
+        };
+      }
+    }
+
+    // If we already reordered Left & Center via Earth this turn, optimal target is already in Center!
+    if (me.effectUsedThisTurn) {
+      return { type: 'ChooseReadingTarget', playerId: actorId, slot: 'center' };
+    }
+    const slot = (view.turn + view.daysCount) % 2 === 0 ? 'event' : 'center';
+    return { type: 'ChooseReadingTarget', playerId: actorId, slot };
   }
 
   // 7. Reading Decision (with proactive Earth Triangulation/Eclipse & Water/Fire opportunities)

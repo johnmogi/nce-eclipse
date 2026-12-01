@@ -73,6 +73,7 @@ export function hasRemainingHandElementalAction(
 
 export function canActivateHandElementalInPhase(phase: GamePhase, ruleset: Ruleset): boolean {
   if (phase === 'AWAITING_ELEMENTAL_ACTION') return true;
+  if (phase === 'AWAITING_TARGET_SELECTION' && ruleset.selectableReadingTarget) return true;
   if (
     phase === 'AWAITING_READING_DECISION' &&
     ruleset.elementalTiming === 'after_reading_before_reveal'
@@ -91,6 +92,7 @@ export function canSpendReaderBonusInPhase(phase: GamePhase, ruleset: Ruleset): 
   if (!ruleset.readerBonusAnytimeOnTurn) return false;
   return (
     phase === 'AWAITING_ABANDONED_CHOICE' ||
+    phase === 'AWAITING_TARGET_SELECTION' ||
     phase === 'AWAITING_READING_DECISION' ||
     phase === 'READY_TO_END_TURN'
   );

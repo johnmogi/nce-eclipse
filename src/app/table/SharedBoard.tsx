@@ -8,6 +8,7 @@ import type { ElementalSelectionState, ElementalTargetContext } from '../element
 export function SharedBoard({
   view,
   canTargetZones,
+  canPickReadingTarget = false,
   elementalSelection,
   elementalCtx,
   daysBrowserOpen,
@@ -17,10 +18,12 @@ export function SharedBoard({
   onToggleDaysBrowser,
   onToggleVeilTray,
   onClickDaysZone,
-  onClickBoardSlot
+  onClickBoardSlot,
+  onChooseReadingTarget
 }: {
   view: ProjectedGameView;
   canTargetZones: boolean;
+  canPickReadingTarget?: boolean;
   elementalSelection: ElementalSelectionState;
   elementalCtx: ElementalTargetContext;
   daysBrowserOpen: boolean;
@@ -31,10 +34,13 @@ export function SharedBoard({
   onToggleVeilTray: () => void;
   onClickDaysZone: () => void;
   onClickBoardSlot: (slot: BoardTargetSlot) => void;
+  onChooseReadingTarget?: (slot: 'event' | 'center') => void;
 }) {
   const daysClickable = canTargetZones && elementalCtx.eligibleZones.days;
-  const eventClickable = canTargetZones && elementalCtx.eligibleZones.boardEvent;
-  const centerClickable = canTargetZones && elementalCtx.eligibleZones.boardCenter;
+  const eventTargetPick = canPickReadingTarget && Boolean(onChooseReadingTarget);
+  const centerTargetPick = canPickReadingTarget && Boolean(onChooseReadingTarget);
+  const eventClickable = eventTargetPick || (canTargetZones && elementalCtx.eligibleZones.boardEvent);
+  const centerClickable = centerTargetPick || (canTargetZones && elementalCtx.eligibleZones.boardCenter);
   const parallelClickable = canTargetZones && elementalCtx.eligibleZones.boardParallel;
   const veilHighlighted = canTargetZones && elementalCtx.eligibleZones.veil;
   const topVeilCard = view.veil.length > 0 ? view.veil[view.veil.length - 1]! : null;
@@ -128,7 +134,13 @@ export function SharedBoard({
               elementalSelection.boardSlots.includes('event') ? 'slot-target-selected' : ''
             }`}
             data-testid="board-slot-event"
-            onClick={eventClickable ? () => onClickBoardSlot('event') : undefined}
+            onClick={
+              eventTargetPick
+                ? () => onChooseReadingTarget?.('event')
+                : eventClickable
+                  ? () => onClickBoardSlot('event')
+                  : undefined
+            }
             role={eventClickable ? 'button' : undefined}
             tabIndex={eventClickable ? 0 : undefined}
             onKeyDown={
@@ -136,13 +148,16 @@ export function SharedBoard({
                 ? (e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
-                      onClickBoardSlot('event');
+                      if (eventTargetPick) onChooseReadingTarget?.('event');
+                      else onClickBoardSlot('event');
                     }
                   }
                 : undefined
             }
           >
-            <div className="slot-heading">Event</div>
+            <div className="slot-heading">
+              {eventTargetPick ? 'Left · Pick?' : 'Event'}
+            </div>
             {view.board.event.length === 0 ? (
               <div className="empty-card-outline sm">Empty</div>
             ) : (
@@ -182,7 +197,13 @@ export function SharedBoard({
               elementalSelection.boardSlots.includes('center') ? 'slot-target-selected' : ''
             } ${view.centerAbandoned ? 'slot-abandoned' : ''}`}
             data-testid="board-slot-center"
-            onClick={centerClickable ? () => onClickBoardSlot('center') : undefined}
+            onClick={
+              centerTargetPick
+                ? () => onChooseReadingTarget?.('center')
+                : centerClickable
+                  ? () => onClickBoardSlot('center')
+                  : undefined
+            }
             role={centerClickable ? 'button' : undefined}
             tabIndex={centerClickable ? 0 : undefined}
             onKeyDown={
@@ -190,13 +211,16 @@ export function SharedBoard({
                 ? (e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
-                      onClickBoardSlot('center');
+                      if (centerTargetPick) onChooseReadingTarget?.('center');
+                      else onClickBoardSlot('center');
                     }
                   }
                 : undefined
             }
           >
-            <div className="slot-heading">Center</div>
+            <div className="slot-heading">
+              {centerTargetPick ? 'Center · Pick?' : 'Center'}
+            </div>
             {view.board.center.length === 0 ? (
               <div className="empty-card-outline sm">Empty</div>
             ) : (

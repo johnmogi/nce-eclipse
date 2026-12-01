@@ -90,12 +90,47 @@ const BASE_E_DEFAULTS = {
   catalystTrigger: 'off' as const,
   catalystCardCount: 9,
   catalystDestination: 'veil' as const,
+  selectableReadingTarget: false,
   maxElementalActionsPerTurn: 1 as const,
   elementalNativePrimaryBonusVP: 0,
   waterResurfaceDestination: 'shuffled' as const
 };
 
 export const RULESET_PRESETS: Readonly<Record<string, Ruleset>> = {
+  'poker-proto-e-target-choice': {
+    id: 'poker-proto-e-target-choice',
+    version: '2.0.0',
+    name: 'Classic Nexus Eclipse — Selectable Target Reading (Left vs. Center)',
+    category: 'prototype',
+    description:
+      'Feature branch experiment on 1-Slot LIFO Classic MVP: whenever both Left and Center hold concealed Minor cards (no Major Court on either slot), the active player points at either Left or Center to choose which card the Reader inspects — the other card becomes the Event modifier. Combine with Earth peeks for deliberate Board-slot control.',
+    deckProfile: 'classic-48',
+    maxMinorRank: 9,
+    includeCourts: true,
+    playerCount: 2,
+    startingHandSize: 3,
+    maxHandSize: 5,
+    unusedAcesInDeck: false,
+    maxEffectiveVP: 3,
+    allowedEvolutionColors: 'same-color',
+    maxEvolutionJump: 2,
+    evolutionTieBreak: 'lowest-rank-same-element',
+    readingTierHintsEnabled: false,
+    readerBonusOnAbandon: false,
+    ...BASE_E_DEFAULTS,
+    selectableReadingTarget: true,
+    trialTargetElement: 'event',
+    trialRequireAdvantage: true,
+    trialAdvantageBonusVP: 1,
+    sacrificeDestination: 'veil',
+    declinedAbandonedPolicy: 'send_to_veil',
+    marketFrequencyRounds: 2,
+    eclipseVictoryCount: 'players-plus-one',
+    l11TargetRank: 0,
+    stopOnTargetRank: false,
+    boardOccupancyLimits: { event: 1, center: 1, parallel: 1 },
+    features: MILESTONE_E_FEATURES
+  },
   'poker-proto-e': {
     id: 'poker-proto-e',
     version: '2.0.0',

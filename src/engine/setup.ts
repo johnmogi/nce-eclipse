@@ -485,9 +485,22 @@ export function createGame(
         majorBoardCtx.boardParallel.length
     });
 
-  // If pre-reading elemental prep was skipped because NO legal elemental action exists,
-  // initialize Turn 1's Reading record cleanly so the turn opens directly at AWAITING_READING.
-  if (
+  const canSelectTurn1Target =
+    !outcome &&
+    !canDoPreReadingElemental &&
+    Boolean(ruleset.selectableReadingTarget) &&
+    ruleset.features.readings &&
+    !majorBoardCtx.eventRevealed &&
+    !majorBoardCtx.centerRevealed &&
+    !majorBoardCtx.centerAbandoned &&
+    majorBoardCtx.boardEvent.length > 0 &&
+    majorBoardCtx.boardCenter.length > 0 &&
+    !isMajorCard(catalog[majorBoardCtx.boardEvent[0]!]) &&
+    !isMajorCard(catalog[majorBoardCtx.boardCenter[0]!]);
+
+  if (canSelectTurn1Target) {
+    currentReading = null;
+  } else if (
     !outcome &&
     preReadingElemental &&
     !canDoPreReadingElemental &&
@@ -522,9 +535,11 @@ export function createGame(
       ? 'READY_TO_END_TURN'
       : canDoPreReadingElemental
         ? 'AWAITING_ELEMENTAL_ACTION'
-        : ruleset.features.readings
-          ? 'AWAITING_READING'
-          : 'AWAITING_CENTER_DECISION';
+        : canSelectTurn1Target
+          ? 'AWAITING_TARGET_SELECTION'
+          : ruleset.features.readings
+            ? 'AWAITING_READING'
+            : 'AWAITING_CENTER_DECISION';
 
   if (outcome) {
     currentReading = null;

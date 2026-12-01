@@ -68,6 +68,7 @@ export type EvolutionTieBreakPolicy =
 
 export type GamePhase =
   | 'AWAITING_ABANDONED_CHOICE'
+  | 'AWAITING_TARGET_SELECTION'
   | 'AWAITING_READING'
   | 'AWAITING_READING_DECISION'
   | 'AWAITING_EVENT_RESOLUTION'
@@ -141,6 +142,7 @@ export interface Ruleset {
   readonly maxEvolutionJump: number;
   readonly evolutionTieBreak: EvolutionTieBreakPolicy;
   readonly readingTierHintsEnabled: boolean; // Canonical v0.2 default: false
+  readonly selectableReadingTarget?: boolean; // Feature branch: when both Left & Center hold concealed Minors, active player chooses which slot Reader peeks at (other becomes Event modifier)
   readonly readerBonusOnAbandon: boolean; // Creator ruling: false (GOOD requires claim; BAD+DISCARD grants)
   readonly readerBonusPolicy: ReaderBonusPolicy; // Provisional: record_only | free_tier1_elemental_next_turn | event_card_exchange | event_card_threshold_only
   readonly readerEventFreeThreshold?: number; // Default 3: Reader takes Minor Event free if hand < threshold; exchanges 1 hand card if >= threshold (under event_card_exchange)
@@ -432,6 +434,7 @@ export type GameEventType =
   | 'GameCreated'
   | 'CardMoved'
   | 'TurnStarted'
+  | 'ReadingTargetSelected'
   | 'ReadingGiven'
   | 'CenterPursued'
   | 'CenterDiscarded'
@@ -537,6 +540,7 @@ export type Command =
   // Milestone C active commands
   | { readonly type: 'ClaimAbandonedCard'; readonly playerId: string }
   | { readonly type: 'DeclineAbandonedCard'; readonly playerId: string }
+  | { readonly type: 'ChooseReadingTarget'; readonly playerId: string; readonly slot: 'event' | 'center' }
   | { readonly type: 'GiveReading'; readonly playerId: string; readonly advice: ReadingAdvice }
   | { readonly type: 'PursueCenter'; readonly playerId: string }
   | { readonly type: 'DiscardCenter'; readonly playerId: string }

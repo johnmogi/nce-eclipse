@@ -73,6 +73,7 @@ function getTurnProgressIndex(phase: GamePhase, timing: ElementalTimingPolicy): 
   if (timing === 'after_reading_before_reveal') {
     switch (phase) {
       case 'AWAITING_ABANDONED_CHOICE':
+      case 'AWAITING_TARGET_SELECTION':
       case 'AWAITING_READING':
       case 'AWAITING_READING_DECISION':
       case 'AWAITING_EARTH_REORDER':
@@ -223,7 +224,8 @@ export function PlayTable({
     !isPresenting &&
     view.ruleset.features.elementalEffects &&
     (view.phase === 'AWAITING_ELEMENTAL_ACTION' ||
-      (view.phase === 'AWAITING_READING_DECISION' &&
+      ((view.phase === 'AWAITING_READING_DECISION' ||
+        view.phase === 'AWAITING_TARGET_SELECTION') &&
         canActivateHandElementalInPhase(view.phase, view.ruleset))) &&
     canActAsActivePlayer &&
     !isBotActing;
@@ -413,6 +415,15 @@ export function PlayTable({
           >
             {formatStartingAcePolicyLabel(view.ruleset.startingAceSelection)}
           </span>
+          {view.ruleset.selectableReadingTarget && (
+            <span
+              className="badge badge-ok"
+              data-testid="selectable-target-badge"
+              title="Feature branch: choose Left or Center as the Reading target when both hold concealed Minors"
+            >
+              🎯 Pick Target (L/C)
+            </span>
+          )}
           {view.ruleset.catalystTrigger && view.ruleset.catalystTrigger !== 'off' && (
             <span
               className={`badge ${view.catalystTriggered ? 'badge-warn' : ''}`}
@@ -491,6 +502,13 @@ export function PlayTable({
       <SharedBoard
         view={view}
         canTargetZones={canTargetZones}
+        canPickReadingTarget={
+          !isPresenting &&
+          view.phase === 'AWAITING_TARGET_SELECTION' &&
+          canActAsActivePlayer &&
+          !isBotActing &&
+          !elementalCtx.activeElement
+        }
         elementalSelection={elementalSelection}
         elementalCtx={elementalCtx}
         daysBrowserOpen={daysBrowserOpen}
@@ -504,6 +522,13 @@ export function PlayTable({
         onToggleVeilTray={onToggleVeilTray}
         onClickDaysZone={onClickDaysZone}
         onClickBoardSlot={onClickBoardSlot}
+        onChooseReadingTarget={(slot) =>
+          onSendCommand({
+            type: 'ChooseReadingTarget',
+            playerId: view.activePlayerId,
+            slot
+          })
+        }
       />
 
       {/* INTERACTIVE IMMEDIATE FUTURE (#1–#3) & DECK OF DAYS BROWSER */}

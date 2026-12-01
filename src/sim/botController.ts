@@ -540,6 +540,11 @@ export function chooseFairBotCommand(
     return { type: 'DeclineAbandonedCard', playerId: botPlayerId };
   }
 
+  if (view.phase === 'AWAITING_TARGET_SELECTION') {
+    const slot = (view.turn + view.daysCount) % 2 === 0 ? 'event' : 'center';
+    return { type: 'ChooseReadingTarget', playerId: botPlayerId, slot };
+  }
+
   if (view.phase === 'AWAITING_READING_DECISION' && view.currentReading?.advice) {
     // Under RD-21 Reading-first timing, Bot can optionally spend a Free Reader Bonus or expendable
     // elemental card after Reading (before reveal), matching its previous pre-reading elemental behavior.

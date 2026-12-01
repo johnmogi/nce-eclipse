@@ -290,6 +290,11 @@ export function chooseNextCommand(state: GameState, policy: AgentPolicyId): Comm
   const player = state.players[state.activePlayerIndex]!;
   const playerId = player.id;
 
+  if (state.phase === 'AWAITING_TARGET_SELECTION') {
+    const slot = (state.turn + state.days.length) % 2 === 0 ? 'event' : 'center';
+    return { type: 'ChooseReadingTarget', playerId, slot };
+  }
+
   if (state.phase === 'AWAITING_ABANDONED_CHOICE') {
     const centerId = state.board.center[0];
     if (!centerId) return { type: 'EndTurn', playerId };

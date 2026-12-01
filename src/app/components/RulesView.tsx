@@ -22,6 +22,7 @@ export interface RulesDraftState {
   catalystTrigger: CatalystTriggerPolicy;
   catalystCardCount: number;
   catalystDestination: CatalystDestinationPolicy;
+  selectableReadingTarget: boolean;
   startHand: number;
   maxHand: number;
   preventSetupEvolution: boolean;
@@ -162,6 +163,19 @@ export function RulesView({
             >
               <option value="filled">Populate All 3 Board Slots on Turn 1 (Default)</option>
               <option value="empty">Empty Chamber Mode (Vacant Until Major)</option>
+            </select>
+          </div>
+
+          <div className="field">
+            <label>Reading Target Selection (Feature Branch)</label>
+            <select
+              className="select"
+              data-testid="rules-selectable-target-select"
+              value={draft.selectableReadingTarget ? 'on' : 'off'}
+              onChange={(e) => onChangeDraft({ selectableReadingTarget: e.target.value === 'on' })}
+            >
+              <option value="on">Active Player Picks Left or Center (when both concealed Minors)</option>
+              <option value="off">Classic Fixed Center (Left is always Event)</option>
             </select>
           </div>
 

@@ -306,6 +306,30 @@ export function buildActionDescriptors(
       allowedTargets: ['Board · Center'],
       enabled: true
     });
+  } else if (state.phase === 'AWAITING_TARGET_SELECTION') {
+    const reader = state.players[(state.activePlayerIndex + 1) % state.players.length];
+    out.push({
+      id: 'target-select-left',
+      commandType: 'ChooseReadingTarget',
+      category: 'reading',
+      label: 'Point at Left Slot for Reading',
+      sourceLabel: 'Target Selection (Left vs. Center)',
+      effectSummary: `Designate the concealed Left card for ${reader?.name ?? 'the Reader'} to inspect (swaps into Center); the original Center card becomes the Left Event modifier.`,
+      costLabel: '0 cost',
+      allowedTargets: ['Board · Event (Left)'],
+      enabled: true
+    });
+    out.push({
+      id: 'target-select-center',
+      commandType: 'ChooseReadingTarget',
+      category: 'reading',
+      label: 'Point at Center Slot for Reading',
+      sourceLabel: 'Target Selection (Left vs. Center)',
+      effectSummary: `Designate the concealed Center card for ${reader?.name ?? 'the Reader'} to inspect; Left remains the Event modifier.`,
+      costLabel: '0 cost',
+      allowedTargets: ['Board · Center'],
+      enabled: true
+    });
   } else if (state.phase === 'AWAITING_ELEMENTAL_ACTION') {
     if (state.ruleset.elementalTiming === 'before_reading') {
       out.push({

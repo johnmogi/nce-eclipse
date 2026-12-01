@@ -134,6 +134,18 @@ export function checkInvariants(state: GameState): InvariantReport {
     }
   }
 
+  if (state.phase === 'AWAITING_TARGET_SELECTION') {
+    if (state.board.event.length === 0 || state.board.center.length === 0) {
+      violations.push('AWAITING_TARGET_SELECTION requires both Left Event and Center slots to be occupied');
+    }
+    if (state.eventRevealed || state.centerRevealed || state.centerAbandoned) {
+      violations.push('AWAITING_TARGET_SELECTION requires both Left Event and Center cards to remain concealed and non-abandoned');
+    }
+    if (state.currentReading) {
+      violations.push('AWAITING_TARGET_SELECTION must not have an active currentReading yet');
+    }
+  }
+
   if (state.phase === 'AWAITING_ABANDONED_CHOICE') {
     if (!state.centerAbandoned || state.board.center.length === 0 || !state.centerRevealed) {
       violations.push('AWAITING_ABANDONED_CHOICE requires a face-up abandoned card in board.center');
