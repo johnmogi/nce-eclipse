@@ -17,6 +17,7 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
     page
   }) => {
     await page.goto('/');
+    await page.getByLabel('Select game mode or tutorial').selectOption('poker-proto-e');
 
     // 1. Verify default fresh Turn 1 starts with 3/3 cards & empty Veil
     await expect(page.getByText('NEXUS ECLIPSE', { exact: true })).toBeVisible();
@@ -45,7 +46,7 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
     await page.getByRole('button', { name: 'Close Browser' }).click();
 
     // 2. Elemental Action after Reading (before reveal): activate 4♠ (Air) on Deck of Days -> Reading stays intact!
-    await page.locator('.hand-cards-grid .card-chip', { hasText: '4♠' }).click();
+    await page.locator('.hand-cards-grid .tarot-card', { hasText: '4♠' }).click();
     await page.getByTestId('deck-of-days-zone').click();
     const confirmAirBtn = page.getByTestId('confirm-reading-elemental-btn');
     await expect(confirmAirBtn).toBeEnabled();
@@ -107,6 +108,7 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
     page
   }) => {
     await page.goto('/');
+    await page.getByLabel('Select game mode or tutorial').selectOption('poker-proto-e');
 
     const seedInput = page.locator('input[placeholder="custom seed"]');
     await seedInput.fill('v3-e2e-30');
@@ -136,6 +138,7 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
     page
   }) => {
     await page.goto('/');
+    await page.getByLabel('Select game mode or tutorial').selectOption('poker-proto-e');
 
     // Start deterministic eclipse-me-001 (v2.0.0 opposite-color Air vs Water) and verify initial hand (7♦, 9♥, 7♥)
     const seedInput = page.locator('input[placeholder="custom seed"]');
@@ -193,8 +196,9 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
     page
   }) => {
     await page.goto('/');
+    await page.getByLabel('Select game mode or tutorial').selectOption('poker-proto-e');
 
-    // Default seed eclipse-me-001 (v2.0.0) starts with 8♦ (Earth 3 VP) and Minor Board/Days
+    // Default seed eclipse-me-001 (v2.0.0) starts with 7♦ (Earth 3 VP) and Minor Board/Days
     const seedInput = page.locator('input[placeholder="custom seed"]');
     await expect(seedInput).toHaveValue('eclipse-me-001');
 
@@ -206,7 +210,7 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
     await expect(stepper.locator('.turn-step-pill.step-current', { hasText: '1. Reading' })).toBeVisible();
 
     // 2. Select 7♦ (Earth 3 VP) directly inside Reading Decision and target BOTH Board (Event + Center) AND Deck of Days!
-    await page.locator('.hand-cards-grid .card-chip', { hasText: '7♦' }).click();
+    await page.locator('.hand-cards-grid .tarot-card', { hasText: '7♦' }).click();
     await page.locator('.board-slot-card', { hasText: 'Event' }).click();
     await page.locator('.board-slot-card', { hasText: 'Center' }).click();
     await page.getByTestId('deck-of-days-zone').click();
@@ -242,6 +246,7 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
     page
   }) => {
     await page.goto('/');
+    await page.getByLabel('Select game mode or tutorial').selectOption('poker-proto-e');
 
     // Seed v3-e2e-11: P1 (Air) holds 9♣ (Fire), Event = 5♠ (Barrier), Days #1 = 7♥ (replacement Event)
     const seedInput = page.locator('input[placeholder="custom seed"]');
@@ -259,7 +264,7 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
     await expect(page.getByTestId('hand-mode-badge')).toContainText('PLAY EFFECT');
 
     // Activate 9♣ (Fire) on revealed Left Event (5♠) -> burns 5♠ and flips a real replacement Event (7♥)!
-    await page.locator('.hand-cards-grid .card-chip', { hasText: '9♣' }).click();
+    await page.locator('.hand-cards-grid .tarot-card', { hasText: '9♣' }).click();
     await page.locator('.board-slot-card', { hasText: 'Event' }).click();
     const confirmFire = page.getByTestId('confirm-revealed-elemental-btn');
     await expect(confirmFire).toBeEnabled();
@@ -275,6 +280,7 @@ test.describe('Stage R1 — Real Browser Acceptance Walkthrough (Human vs Bot)',
     page
   }) => {
     await page.goto('/');
+    await page.getByLabel('Select game mode or tutorial').selectOption('poker-proto-e');
 
     // Seed v3-e2e-10: P1 (Earth) vs P2 (Air), Event = 6♣ Barrier, Reject replacement = 2♥ (off-color for Air Bot!)
     const seedInput = page.locator('input[placeholder="custom seed"]');

@@ -3,12 +3,18 @@ import type {
   ProjectedGameView
 } from '../../engine/index.js';
 import { CardBack } from '../components/CardBack.js';
+import {
+  TarotCard,
+  type CardSkinMode,
+  type ZoomInspectPayload
+} from '../components/TarotCard.js';
 import type { ElementalSelectionState, ElementalTargetContext } from '../elementalTargeting.js';
 
 export function SharedBoard({
   view,
   canTargetZones,
   canPickReadingTarget = false,
+  cardSkin = 'illustrated',
   elementalSelection,
   elementalCtx,
   daysBrowserOpen,
@@ -19,11 +25,13 @@ export function SharedBoard({
   onToggleVeilTray,
   onClickDaysZone,
   onClickBoardSlot,
-  onChooseReadingTarget
+  onChooseReadingTarget,
+  onZoomCard
 }: {
   view: ProjectedGameView;
   canTargetZones: boolean;
   canPickReadingTarget?: boolean;
+  cardSkin?: CardSkinMode;
   elementalSelection: ElementalSelectionState;
   elementalCtx: ElementalTargetContext;
   daysBrowserOpen: boolean;
@@ -35,6 +43,7 @@ export function SharedBoard({
   onClickDaysZone: () => void;
   onClickBoardSlot: (slot: BoardTargetSlot) => void;
   onChooseReadingTarget?: (slot: 'event' | 'center') => void;
+  onZoomCard?: (payload: ZoomInspectPayload) => void;
 }) {
   const daysClickable = canTargetZones && elementalCtx.eligibleZones.days;
   const eventTargetPick = canPickReadingTarget && Boolean(onChooseReadingTarget);
@@ -54,10 +63,10 @@ export function SharedBoard({
   };
 
   return (
-    <div className="table-zones-row">
+    <div className="table-zones-row table-zones-big">
       {/* ZONE 1: DECK OF DAYS */}
       <div
-        className={`table-zone ${daysClickable ? 'zone-target-eligible' : ''} ${
+        className={`table-zone table-zone-stack ${daysClickable ? 'zone-target-eligible' : ''} ${
           elementalSelection.daysSelected || daysBrowserOpen ? 'zone-target-selected' : ''
         }`}
         data-testid="deck-of-days-zone"
@@ -72,30 +81,33 @@ export function SharedBoard({
           }
         }}
       >
-        <div className="table-zone-title">DECK OF DAYS</div>
+        <div className="table-zone-title">
+          DECK OF DAYS{' '}
+          <span className="zone-count-pill">
+            {view.daysCount} {view.daysCount === 1 ? 'card' : 'cards'}
+          </span>
+        </div>
         <div className="table-zone-visual">
           {view.daysCount > 0 && view.daysTopBackGroup ? (
             <CardBack
               backGroup={view.daysTopBackGroup}
-              size="md"
+              size="board"
+              stacked={view.daysCount > 1}
               highlighted={daysClickable}
               selected={elementalSelection.daysSelected}
             />
           ) : (
-            <div className="empty-card-outline">Empty</div>
+            <div className="empty-card-outline tarot-empty-board">Empty</div>
           )}
-        </div>
-        <div className="table-zone-count">
-          {view.daysCount} card{view.daysCount === 1 ? '' : 's'}
         </div>
         <div className="table-zone-sub">
           {daysClickable
             ? elementalSelection.daysSelected
-              ? `✓ Immediate Future targeted (top ${elementalSelection.daysCount})`
-              : 'Click to target Immediate Future'
+              ? `✓ Top ${elementalSelection.daysCount} targeted`
+              : 'Click to target Days'
             : daysBrowserOpen
-              ? 'Hide Immediate Future ▲'
-              : 'Browse Immediate Future ▾'}
+              ? 'Hide #1–#3 ▲'
+              : 'Future #1–#3 ▾'}
         </div>
         {daysClickable && (
           <button
@@ -116,6 +128,7 @@ export function SharedBoard({
         <div className="shared-board-header">
           <div className="table-zone-title">SHARED BOARD</div>
           {(view.phase === 'AWAITING_ELEMENTAL_ACTION' ||
+            view.phase === 'AWAITING_TARGET_SELECTION' ||
             (view.phase === 'AWAITING_READING_DECISION' &&
               view.ruleset.elementalTiming === 'after_reading_before_reveal')) && (
             <span className="badge badge-ok" data-testid="board-filled-badge">
@@ -123,14 +136,14 @@ export function SharedBoard({
               {view.board.event.length +
                 view.board.center.length +
                 Math.min(1, view.board.parallel.length)}
-              /3 Cards Dealt
+              /3 Dealt
             </span>
           )}
         </div>
-        <div className="board-three-slots">
+        <div className="board-three-slots board-three-slots-big">
           {/* LEFT: EVENT */}
           <div
-            className={`board-slot-card ${eventClickable ? 'slot-target-eligible' : ''} ${
+            className={`board-slot-card board-slot-big ${eventClickable ? 'slot-target-eligible' : ''} ${
               elementalSelection.boardSlots.includes('event') ? 'slot-target-selected' : ''
             }`}
             data-testid="board-slot-event"
@@ -156,36 +169,38 @@ export function SharedBoard({
             }
           >
             <div className="slot-heading">
-              {eventTargetPick ? 'Left · Pick?' : 'Event'}
+              {eventTargetPick ? '👈 Left · Pick?' : 'Left · Event'}
             </div>
             {view.board.event.length === 0 ? (
-              <div className="empty-card-outline sm">Empty</div>
+              <div className="empty-card-outline tarot-empty-board">Empty</div>
             ) : (
               view.board.event.map((item, idx) =>
                 item.hidden ? (
                   <CardBack
                     key={`ev-back-${idx}`}
                     backGroup={item.backGroup}
-                    size="sm"
+                    size="board"
+                    label={eventTargetPick ? 'PICK LEFT' : undefined}
                     highlighted={eventClickable}
                     selected={elementalSelection.boardSlots.includes('event')}
                   />
                 ) : (
-                  <div
+                  <TarotCard
                     key={item.card.id}
-                    className={`mini-face-card ${
-                      item.card.color === 'red' ? 'color-red' : 'color-black'
-                    } ${item.card.family === 'classic-court' ? 'slot-major-card' : ''}`}
-                  >
-                    <div className="mini-face-glyph">{item.card.shortLabel}</div>
-                    <div className="mini-face-tag">
-                      {item.card.family === 'classic-court'
-                        ? 'Major Resonance'
+                    card={item.card}
+                    size="board"
+                    skin={cardSkin}
+                    statusTag={
+                      item.card.family === 'classic-court'
+                        ? 'MAJOR RESONANCE'
                         : view.eventReality
                           ? view.eventReality.toUpperCase()
-                          : `${item.card.vp} VP`}
-                    </div>
-                  </div>
+                          : undefined
+                    }
+                    highlighted={eventClickable}
+                    selected={elementalSelection.boardSlots.includes('event')}
+                    onZoom={onZoomCard}
+                  />
                 )
               )
             )}
@@ -193,7 +208,7 @@ export function SharedBoard({
 
           {/* CENTER */}
           <div
-            className={`board-slot-card ${centerClickable ? 'slot-target-eligible' : ''} ${
+            className={`board-slot-card board-slot-big ${centerClickable ? 'slot-target-eligible' : ''} ${
               elementalSelection.boardSlots.includes('center') ? 'slot-target-selected' : ''
             } ${view.centerAbandoned ? 'slot-abandoned' : ''}`}
             data-testid="board-slot-center"
@@ -219,36 +234,38 @@ export function SharedBoard({
             }
           >
             <div className="slot-heading">
-              {centerTargetPick ? 'Center · Pick?' : 'Center'}
+              {centerTargetPick ? '👆 Center · Pick?' : 'Center · Target'}
             </div>
             {view.board.center.length === 0 ? (
-              <div className="empty-card-outline sm">Empty</div>
+              <div className="empty-card-outline tarot-empty-board">Empty</div>
             ) : (
               view.board.center.map((item, idx) =>
                 item.hidden ? (
                   <CardBack
                     key={`ctr-back-${idx}`}
                     backGroup={item.backGroup}
-                    size="sm"
+                    size="board"
+                    label={centerTargetPick ? 'PICK CENTER' : undefined}
                     highlighted={centerClickable}
                     selected={elementalSelection.boardSlots.includes('center')}
                   />
                 ) : (
-                  <div
+                  <TarotCard
                     key={item.card.id}
-                    className={`mini-face-card ${
-                      item.card.color === 'red' ? 'color-red' : 'color-black'
-                    }`}
-                  >
-                    <div className="mini-face-glyph">{item.card.shortLabel}</div>
-                    <div className="mini-face-tag">
-                      {item.privateToReader
-                        ? 'Reader Peek'
+                    card={item.card}
+                    size="board"
+                    skin={cardSkin}
+                    statusTag={
+                      item.privateToReader
+                        ? 'READER PEEK'
                         : view.centerAbandoned
-                          ? 'Abandoned'
-                          : `${item.card.vp} VP`}
-                    </div>
-                  </div>
+                          ? 'ABANDONED · FREE'
+                          : undefined
+                    }
+                    highlighted={centerClickable}
+                    selected={elementalSelection.boardSlots.includes('center')}
+                    onZoom={onZoomCard}
+                  />
                 )
               )
             )}
@@ -256,7 +273,7 @@ export function SharedBoard({
 
           {/* RIGHT: PARALLEL DIMENSION */}
           <div
-            className={`board-slot-card ${!view.ruleset.features.majors ? 'slot-parallel' : ''} ${
+            className={`board-slot-card board-slot-big ${!view.ruleset.features.majors ? 'slot-parallel' : ''} ${
               parallelClickable ? 'slot-target-eligible' : ''
             } ${elementalSelection.boardSlots.includes('parallel') ? 'slot-target-selected' : ''} ${
               eclipsePairingActive || presentationHighlightZone === 'parallel'
@@ -285,7 +302,7 @@ export function SharedBoard({
                 : ''}
             </div>
             {view.board.parallel.length === 0 ? (
-              <div className="empty-card-outline sm">◇</div>
+              <div className="empty-card-outline tarot-empty-board">◇</div>
             ) : (
               <div
                 className={
@@ -297,28 +314,28 @@ export function SharedBoard({
                     <CardBack
                       key={`par-back-${idx}`}
                       backGroup={item.backGroup}
-                      size="sm"
+                      size={view.board.parallel.length > 1 ? 'sm' : 'board'}
                       highlighted={parallelClickable}
                       selected={elementalSelection.boardSlots.includes('parallel')}
                     />
                   ) : (
-                    <div
+                    <TarotCard
                       key={item.card.id}
-                      className={`mini-face-card ${
-                        item.card.color === 'red' ? 'color-red' : 'color-black'
-                      } ${item.card.family === 'classic-court' ? 'slot-major-card' : ''} ${
-                        view.board.parallel.length > 1 ? 'mini-face-compact' : ''
-                      }`}
-                    >
-                      <div className="mini-face-glyph">{item.card.shortLabel}</div>
-                      <div className="mini-face-tag">
-                        {item.card.family === 'classic-court'
+                      card={item.card}
+                      size={view.board.parallel.length > 1 ? 'sm' : 'board'}
+                      skin={cardSkin}
+                      dormant={dormantSet.has(item.card.id)}
+                      statusTag={
+                        item.card.family === 'classic-court'
                           ? renderCourtTag(item.card.id, item.card.courtBonus)
                           : item.privateToReader
-                            ? 'Next (Hidden)'
-                            : `${item.card.vp} VP`}
-                      </div>
-                    </div>
+                            ? 'NEXT (HIDDEN)'
+                            : undefined
+                      }
+                      highlighted={parallelClickable}
+                      selected={elementalSelection.boardSlots.includes('parallel')}
+                      onZoom={onZoomCard}
+                    />
                   )
                 )}
               </div>
@@ -326,15 +343,17 @@ export function SharedBoard({
           </div>
         </div>
         <div className="table-zone-sub">
-          {eventClickable || centerClickable || parallelClickable
-            ? 'Click a highlighted Board card'
-            : 'Parallel holds active Court cards'}
+          {eventTargetPick
+            ? 'Click Left or Center to choose which card the Reader inspects'
+            : eventClickable || centerClickable || parallelClickable
+              ? 'Click a highlighted Board card'
+              : 'Hover or click 🔍 on any face-up card to inspect full artwork'}
         </div>
       </div>
 
       {/* ZONE 3: THE VEIL */}
       <div
-        className={`table-zone ${veilHighlighted ? 'zone-target-eligible' : ''} ${
+        className={`table-zone table-zone-stack ${veilHighlighted ? 'zone-target-eligible' : ''} ${
           veilTrayOpen || elementalSelection.veilCardIds.length > 0 ? 'zone-target-selected' : ''
         } ${presentationHighlightZone === 'veil' ? 'zone-eclipse-highlight' : ''}`}
         data-testid="veil-zone"
@@ -348,30 +367,35 @@ export function SharedBoard({
           }
         }}
       >
-        <div className="table-zone-title">THE VEIL</div>
+        <div className="table-zone-title">
+          THE VEIL{' '}
+          <span className="zone-count-pill">
+            {view.veil.length} {view.veil.length === 1 ? 'card' : 'cards'}
+          </span>
+        </div>
         <div className="table-zone-visual">
           {topVeilCard ? (
-            <div
-              className={`veil-top-card ${
-                topVeilCard.color === 'red' ? 'color-red' : 'color-black'
-              } ${veilHighlighted ? 'target-highlight' : ''}`}
-            >
-              <div className="veil-top-glyph">{topVeilCard.shortLabel}</div>
-              <div className="veil-top-label">Face up</div>
-            </div>
+            <TarotCard
+              card={topVeilCard}
+              size="board"
+              skin={cardSkin}
+              statusTag="TOP OF VEIL"
+              highlighted={veilHighlighted}
+              selected={elementalSelection.veilCardIds.length > 0}
+              onZoom={onZoomCard}
+            />
           ) : (
-            <div className="empty-card-outline">Empty</div>
+            <div className="empty-card-outline tarot-empty-board">Empty</div>
           )}
-        </div>
-        <div className="table-zone-count">
-          {view.veil.length} card{view.veil.length === 1 ? '' : 's'}
         </div>
         <div className="table-zone-sub">
           {veilHighlighted
-            ? `Click to choose up to ${elementalCtx.strength} (${elementalSelection.veilCardIds.length}/${elementalCtx.strength})`
+            ? elementalSelection.veilCardIds.length > 0
+              ? `✓ ${elementalSelection.veilCardIds.length} selected`
+              : 'Click to pick Veil cards'
             : veilTrayOpen
-              ? 'Hide history ▲'
-              : 'Visible history ▾'}
+              ? 'Hide Veil ▲'
+              : 'Browse Veil ▾'}
         </div>
       </div>
     </div>

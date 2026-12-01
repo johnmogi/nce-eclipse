@@ -17,6 +17,7 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
     page
   }) => {
     await page.goto('/');
+    await page.getByLabel('Select game mode or tutorial').selectOption('poker-proto-e');
 
     const seedInput = page.locator('input[placeholder="custom seed"]');
     await seedInput.fill('v3-e2e-151');
@@ -30,7 +31,7 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
     await page.getByRole('button', { name: 'Close Browser' }).click();
 
     // Activate 9♣ (Fire) on Board Event right after Reading -> burns Event -> draws Q♣ -> Q♣ meets Q♦ in Parallel -> ECLIPSE!
-    await page.locator('.hand-cards-grid .card-chip', { hasText: '9♣' }).click();
+    await page.locator('.hand-cards-grid .tarot-card', { hasText: '9♣' }).click();
     await page.getByTestId('board-slot-event').click();
     await page.getByTestId('confirm-reading-elemental-btn').click();
 
@@ -61,6 +62,7 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
     page
   }) => {
     await page.goto('/');
+    await page.getByLabel('Select game mode or tutorial').selectOption('poker-proto-e');
 
     const seedInput = page.locator('input[placeholder="custom seed"]');
     await seedInput.fill('v3-e2e-3');
@@ -68,7 +70,7 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
 
     // Turn 1: K♠ starts in Parallel, Q♦ is #1 Next Upcoming in Deck of Days; burning Event with 3♣ draws Q♦ -> LIFO bounces Q♦ to Veil!
     await expect(page.getByTestId('board-slot-parallel')).toContainText('K♠');
-    await page.locator('.hand-cards-grid .card-chip', { hasText: '3♣' }).click();
+    await page.locator('.hand-cards-grid .tarot-card', { hasText: '3♣' }).click();
     await page.getByTestId('board-slot-event').click();
     await page.getByTestId('confirm-reading-elemental-btn').click();
 
@@ -83,6 +85,7 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
   }) => {
     test.setTimeout(90_000);
     await page.goto('/');
+    await page.getByLabel('Select game mode or tutorial').selectOption('poker-proto-e');
 
     const seedInput = page.locator('input[placeholder="custom seed"]');
     await seedInput.fill('v3-e2e-9');
@@ -224,7 +227,7 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
     const resolveBtn = page.getByTestId('resolve-event-btn');
     await expect(resolveBtn).toBeVisible({ timeout: 10_000 });
     if (await resolveBtn.isDisabled()) {
-      const cards = page.locator('.hand-cards-grid .card-chip');
+      const cards = page.locator('.hand-cards-grid .tarot-card');
       const cardCount = await cards.count();
       for (let i = 0; i < cardCount; i++) {
         await cards.nth(i).click();
@@ -262,7 +265,7 @@ test.describe('Classic MVP Re-Scaffold — Full-Game Browser Acceptance (Scenari
     if (await takeBtn.isVisible().catch(() => false)) {
       await takeBtn.click();
     } else {
-      await page.locator('.hand-cards-grid .card-chip').first().click();
+      await page.locator('.hand-cards-grid .tarot-card').first().click();
       const exchBtn = page.getByTestId('exchange-event-reward-btn');
       await expect(exchBtn).toBeEnabled();
       await exchBtn.click();

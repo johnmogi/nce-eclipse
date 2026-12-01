@@ -1,3 +1,4 @@
+import { TarotCard, type CardSkinMode } from '../components/TarotCard.js';
 import type {
   EclipseBeatKind,
   EclipsePresentationBeat,
@@ -131,11 +132,13 @@ export function EclipseStageBanner({
 export function EventPlaybackOverlay({
   item,
   beat,
+  cardSkin = 'illustrated',
   onAcknowledge,
   onSkipAll
 }: {
   item: EclipsePresentationSequenceItem | null;
   beat: EclipsePresentationBeat | null;
+  cardSkin?: CardSkinMode;
   onAcknowledge: () => void;
   onSkipAll?: () => void;
 }) {
@@ -149,7 +152,7 @@ export function EventPlaybackOverlay({
       data-testid="eclipse-resolution-overlay"
       data-trigger-kind={item.provenance.triggerKind}
     >
-      <div className="eclipse-spotlight-card">
+      <div className="eclipse-spotlight-card eclipse-spotlight-wide">
         <div className="eclipse-spotlight-eyebrow">
           ECLIPSE RESOLUTION
           {item.queueTotal > 1 ? ` · ${item.queueIndex + 1} OF ${item.queueTotal}` : ''}
@@ -159,40 +162,40 @@ export function EventPlaybackOverlay({
 
         <div className="eclipse-cards-pair">
           <div className="eclipse-court-column">
-            <div
-              className={`eclipse-court-tile ${
-                item.residentCard?.color === 'red' ? 'color-red' : 'color-black'
-              }`}
-            >
-              <div className="eclipse-court-short">
-                {item.residentCard?.shortLabel ?? 'Major'}
+            {item.residentCard ? (
+              <TarotCard
+                card={item.residentCard}
+                size="spotlight"
+                skin={cardSkin}
+                statusTag="RESIDENT"
+              />
+            ) : (
+              <div className="eclipse-court-tile">
+                <div className="eclipse-court-short">Major</div>
               </div>
-              <div className="eclipse-court-name">
-                {item.residentCard?.label ?? 'Resident Court'}
-              </div>
-            </div>
+            )}
             <div className="eclipse-court-role">
               Resident Court ({item.residentSlot === 'parallel' ? 'Parallel' : item.residentSlot})
             </div>
           </div>
 
           <div className="eclipse-plus" aria-hidden="true">
-            +
+            ☀
           </div>
 
           <div className="eclipse-court-column">
-            <div
-              className={`eclipse-court-tile ${
-                item.arrivingCard?.color === 'red' ? 'color-red' : 'color-black'
-              }`}
-            >
-              <div className="eclipse-court-short">
-                {item.arrivingCard?.shortLabel ?? 'Major'}
+            {item.arrivingCard ? (
+              <TarotCard
+                card={item.arrivingCard}
+                size="spotlight"
+                skin={cardSkin}
+                statusTag="ARRIVING"
+              />
+            ) : (
+              <div className="eclipse-court-tile">
+                <div className="eclipse-court-short">Major</div>
               </div>
-              <div className="eclipse-court-name">
-                {item.arrivingCard?.label ?? 'Arriving Court'}
-              </div>
-            </div>
+            )}
             <div className="eclipse-court-role">Arriving Court</div>
           </div>
         </div>

@@ -906,6 +906,18 @@ export function App() {
 
           <button
             type="button"
+            className={`btn btn-sm ${tab === 'deck' ? 'btn-active' : ''}`}
+            data-testid="open-deck-gallery-btn"
+            title="Inspect all 92 Sun & Moon cards, Card Backs, and the live match tracker"
+            onClick={() => {
+              setTab((cur) => (cur === 'deck' ? 'play' : 'deck'));
+              setToolsOpen(false);
+            }}
+          >
+            🃏 Gallery (92)
+          </button>
+          <button
+            type="button"
             className="btn btn-sm"
             data-testid="save-game-topbar-btn"
             title="Save an independent snapshot of this game (never overwritten by New Game)"

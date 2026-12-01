@@ -13,7 +13,12 @@ import {
   type StartingAceSelectionPolicy,
   type Viewer
 } from '../../engine/index.js';
-import { CardTile } from '../components/CardTile.js';
+import { CardZoomModal } from '../components/CardZoomModal.js';
+import {
+  TarotCard,
+  type CardSkinMode,
+  type ZoomInspectPayload
+} from '../components/TarotCard.js';
 import { VeilBrowser } from '../components/VeilBrowser.js';
 import type { ElementalSelectionState, ElementalTargetContext } from '../elementalTargeting.js';
 import type {
@@ -237,6 +242,8 @@ export function PlayTable({
 
   const [revealedHandMode, setRevealedHandMode] = useState<'sacrifice' | 'elemental'>('sacrifice');
   const [selectedExchangeCardId, setSelectedExchangeCardId] = useState<string | null>(null);
+  const [cardSkin, setCardSkin] = useState<CardSkinMode>('illustrated');
+  const [zoomCard, setZoomCard] = useState<ZoomInspectPayload | null>(null);
   useEffect(() => {
     setSelectedExchangeCardId(null);
   }, [view.phase, view.turn, view.pendingReaderEventReward?.eventCard.id]);
@@ -385,11 +392,15 @@ export function PlayTable({
   }, [view.events, view.players, isHumanVsBot, humanPlayerId]);
 
   return (
-    <section className="panel table-panel">
+    <section className="panel table-panel table-panel-big">
+      {/* Full-Art High-Res Card Zoom Lightbox */}
+      <CardZoomModal card={zoomCard} onClose={() => setZoomCard(null)} />
+
       {/* Paused Eclipse Resolution Spotlight (shown on `eclipse` beat while paired Courts remain visible on staged Board) */}
       <EventPlaybackOverlay
         item={activePresentationItem}
         beat={activePresentationBeat}
+        cardSkin={cardSkin}
         onAcknowledge={onAcknowledgeEclipse}
         onSkipAll={onSkipAllPresentation}
       />
@@ -449,6 +460,15 @@ export function PlayTable({
         </div>
 
         <div className="toolbar-group">
+          <button
+            type="button"
+            className="btn btn-sm"
+            data-testid="card-skin-toggle-btn"
+            onClick={() => setCardSkin((s) => (s === 'illustrated' ? 'classic' : 'illustrated'))}
+            title="Switch between Illustrated Sun & Moon Tarot cards and Classic Minimal frames"
+          >
+            {cardSkin === 'illustrated' ? '🎨 Sun & Moon Art' : '♠ Classic Minimal'}
+          </button>
           {lastBotSummary && isHumanVsBot && (
             <span className="bot-activity-chip" title={lastBotSummary}>
               🤖 {lastBotSummary}
@@ -492,6 +512,8 @@ export function PlayTable({
         controlMode={controlMode}
         humanPlayerId={humanPlayerId}
         isBotActing={isBotActing}
+        cardSkin={cardSkin}
+        onZoomCard={setZoomCard}
         onQuickActivateBonus={(bonusId) => {
           onSelectBonusForElemental(bonusId);
           onOpenDaysBrowser();
@@ -509,6 +531,7 @@ export function PlayTable({
           !isBotActing &&
           !elementalCtx.activeElement
         }
+        cardSkin={cardSkin}
         elementalSelection={elementalSelection}
         elementalCtx={elementalCtx}
         daysBrowserOpen={daysBrowserOpen}
@@ -522,6 +545,7 @@ export function PlayTable({
         onToggleVeilTray={onToggleVeilTray}
         onClickDaysZone={onClickDaysZone}
         onClickBoardSlot={onClickBoardSlot}
+        onZoomCard={setZoomCard}
         onChooseReadingTarget={(slot) =>
           onSendCommand({
             type: 'ChooseReadingTarget',
@@ -697,7 +721,7 @@ export function PlayTable({
           ) : focusedPlayer.hand.length === 0 ? (
             <div className="brand-sub">Hand is empty.</div>
           ) : (
-            <div className="hand-cards-grid">
+            <div className="hand-cards-grid hand-cards-tarot">
               {focusedPlayer.hand.map((card) => {
                 const isSelectedForSac = canSelectSacrifice && selectedSacrificeIds.includes(card.id);
                 const isSelectedForExchange =
@@ -707,26 +731,30 @@ export function PlayTable({
                   elementalSelection.sourceKind === 'hand' &&
                   elementalSelection.sourceCardId === card.id;
                 return (
-                  <CardTile
+                  <TarotCard
                     key={card.id}
                     card={card}
-                    large
-                    subtitle={
+                    size="hand"
+                    skin={cardSkin}
+                    statusTag={
                       canSelectEventRewardExchange
                         ? isSelectedForExchange
-                          ? '✓ Exchange → Veil'
-                          : 'Click to Exchange'
-                        : canPickElementalHandCard && card.element
-                          ? ELEMENT_BADGE_LABEL[card.element]
-                          : canSelectSacrifice
-                            ? isSelectedForSac
-                              ? '✓ Sacrifice'
-                              : 'Sacrifice'
-                            : card.element
-                              ? ELEMENT_BADGE_LABEL[card.element]
+                          ? '✓ SWAP → VEIL'
+                          : 'CLICK TO SWAP'
+                        : canSelectSacrifice
+                          ? isSelectedForSac
+                            ? '✓ SACRIFICE'
+                            : 'CLICK TO SPEND'
+                          : needsHandDiscard
+                            ? 'CLICK TO DISCARD'
+                            : isSelectedForEl
+                              ? '✓ EFFECT ACTIVE'
                               : undefined
                     }
+                    subtitle={card.element ? ELEMENT_BADGE_LABEL[card.element] : undefined}
                     selected={isSelectedForSac || isSelectedForEl || isSelectedForExchange}
+                    highlighted={canPickElementalHandCard || canSelectSacrifice || canSelectEventRewardExchange}
+                    onZoom={setZoomCard}
                     onClick={
                       canSelectEventRewardExchange
                         ? () =>

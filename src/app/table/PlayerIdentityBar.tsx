@@ -1,17 +1,27 @@
 import { ELEMENT_META, type ProjectedGameView, type ProjectedPlayerView } from '../../engine/index.js';
 import type { PlayControlMode } from '../../sim/botController.js';
+import {
+  buildZoomPayloadFromEngineCard,
+  TarotCard,
+  type CardSkinMode,
+  type ZoomInspectPayload
+} from '../components/TarotCard.js';
 
 export function PlayerIdentityBar({
   view,
   controlMode,
   humanPlayerId,
   isBotActing,
+  cardSkin = 'illustrated',
+  onZoomCard,
   onQuickActivateBonus
 }: {
   view: ProjectedGameView;
   controlMode: PlayControlMode;
   humanPlayerId: string;
   isBotActing: boolean;
+  cardSkin?: CardSkinMode;
+  onZoomCard?: (payload: ZoomInspectPayload) => void;
   onQuickActivateBonus: (bonusId: string) => void;
 }) {
   const isHumanVsBot = controlMode === 'human-vs-bot';
@@ -108,6 +118,15 @@ export function PlayerIdentityBar({
                 <span className="identity-arrow" aria-hidden="true">
                   →
                 </span>
+
+                <TarotCard
+                  card={topCard}
+                  size="mini"
+                  skin={cardSkin}
+                  onClick={
+                    onZoomCard ? () => onZoomCard(buildZoomPayloadFromEngineCard(topCard)) : undefined
+                  }
+                />
 
                 <div
                   className={`identity-current-box ${
