@@ -510,13 +510,17 @@ export function ActionDock({
                 </span>
               </h2>
               <div className="brand-sub">
-                {view.ruleset.elementalTiming === 'after_reading_before_reveal' &&
-                view.ruleset.features.elementalEffects &&
-                !activePlayer.effectUsedThisTurn
-                  ? 'Keep & Flip, Reject & Redraw — or click a hand card to play an Elemental effect before reveal (altering Center bypasses the Reading).'
-                  : view.ruleset.replaceCenterOnDiscard
-                    ? 'Keep Center and flip the Board — or reject it to the Veil and draw a replacement.'
-                    : 'Keep Center and flip the Board, or discard it to the Veil.'}
+                {view.currentReading.advice === 'good'
+                  ? view.ruleset.elementalTiming === 'after_reading_before_reveal' &&
+                    view.ruleset.features.elementalEffects &&
+                    !activePlayer.effectUsedThisTurn
+                    ? 'Follow GOOD to flip Center (rewards Reader if claimed) or ignore it to discard & redraw — or click a hand card to play an Elemental effect before reveal.'
+                    : 'Follow GOOD to flip Center (rewards Reader if claimed), or ignore it and discard Center to the Veil.'
+                  : view.ruleset.elementalTiming === 'after_reading_before_reveal' &&
+                      view.ruleset.features.elementalEffects &&
+                      !activePlayer.effectUsedThisTurn
+                    ? 'Follow BAD to discard Center to the Veil & redraw (rewards Reader) or ignore it to flip Center anyway — or click a hand card to play an Elemental effect before reveal.'
+                    : 'Follow BAD to discard Center to the Veil & redraw (rewards Reader), or ignore it and flip Center anyway.'}
               </div>
             </div>
             <div className="toolbar-group">
@@ -524,23 +528,31 @@ export function ActionDock({
                 <>
                   <button
                     type="button"
-                    className="btn btn-primary"
+                    className={`btn ${view.currentReading.advice === 'good' ? 'btn-primary' : ''}`}
                     data-testid="accept-center-btn"
                     onClick={() =>
                       onSendCommand({ type: 'PursueCenter', playerId: view.activePlayerId })
                     }
                   >
-                    {view.ruleset.replaceCenterOnDiscard ? 'Keep & Flip' : 'Keep Center'}
+                    {view.currentReading.advice === 'good'
+                      ? 'Follow GOOD · Flip Center'
+                      : 'Ignore · Flip Center Anyway'}
                   </button>
                   <button
                     type="button"
-                    className="btn"
+                    className={`btn ${view.currentReading.advice === 'bad' ? 'btn-primary' : ''}`}
                     data-testid="reject-center-btn"
                     onClick={() =>
                       onSendCommand({ type: 'DiscardCenter', playerId: view.activePlayerId })
                     }
                   >
-                    {view.ruleset.replaceCenterOnDiscard ? 'Reject & Redraw' : 'Discard'}
+                    {view.currentReading.advice === 'bad'
+                      ? view.ruleset.replaceCenterOnDiscard
+                        ? 'Follow BAD · Discard & Redraw'
+                        : 'Follow BAD · Discard'
+                      : view.ruleset.replaceCenterOnDiscard
+                        ? 'Ignore · Discard & Redraw'
+                        : 'Ignore · Discard'}
                   </button>
                 </>
               ) : controlMode === 'hotseat' ? (

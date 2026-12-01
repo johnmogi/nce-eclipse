@@ -516,7 +516,10 @@ export function buildElementalCommand(
         extraPayload = { targetBoardSlots: ['event', 'center'] };
         summaryVerb = 'Swap Left Event ↔ Center';
       } else {
-        const placement = selection.earthMode === 'board_to_days_bottom' ? 'bottom' : 'top';
+        const mustPlaceBottom =
+          view.phase === 'AWAITING_EVENT_RESOLUTION' && selection.boardSlots.includes('event');
+        const placement =
+          mustPlaceBottom || selection.earthMode === 'board_to_days_bottom' ? 'bottom' : 'top';
         extraPayload = { targetBoardSlots: selection.boardSlots, placement };
         summaryVerb = `Place ${selection.boardSlots.join(' + ')} → ${placement} of Days`;
       }
