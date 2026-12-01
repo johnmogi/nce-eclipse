@@ -1342,7 +1342,9 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
               }
             })
           );
-          tryAutoClaimTreasure(sourceName);
+          if (tryAutoClaimTreasure(sourceName)) {
+            return;
+          }
         } else if (boardEvent.length > 0) {
           const evId = boardEvent[0]!;
           const evCard = state.cards[evId]!;

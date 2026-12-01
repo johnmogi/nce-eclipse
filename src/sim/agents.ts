@@ -6,6 +6,7 @@ import { isEligibleEvolution } from '../engine/evolution.js';
 import { getActiveCourtAuraVP } from '../engine/majors.js';
 import { projectView } from '../engine/visibility.js';
 import { chooseFairBotCommand } from './botController.js';
+import { chooseStrategicTacticianCommand } from './strategicAgent.js';
 import { isCardObjectivelyHelpful } from '../engine/readings.js';
 import { evaluateReconciliation, eventCardToReality } from '../engine/reconciliation.js';
 import type {
@@ -23,7 +24,8 @@ export type AgentPolicyId =
   | 'bluffing-rival'
   | 'evolution-greedy'
   | 'selective-chain'
-  | 'always-claim';
+  | 'always-claim'
+  | 'strategic-tactician';
 
 function cardMatchesFutureLineage(
   player: PlayerState,
@@ -267,6 +269,23 @@ export function chooseReaderAdvice(state: GameState, policy: AgentPolicyId): Rea
  */
 export function chooseNextCommand(state: GameState, policy: AgentPolicyId): Command | null {
   if (state.status !== 'playing') return null;
+
+  if (policy === 'strategic-tactician') {
+    const actorId =
+      state.phase === 'AWAITING_READING' && state.currentReading
+        ? state.currentReading.readerId
+        : state.phase === 'AWAITING_MAJOR_CONTENTION' && state.pendingMajorContention
+          ? state.pendingMajorContention.playerId
+          : state.phase === 'AWAITING_READER_EVENT_REWARD' && state.pendingReaderEventReward
+            ? state.pendingReaderEventReward.readerId
+            : state.phase === 'AWAITING_MARKET' && state.market?.activeOffer
+              ? state.market.activeOffer.targetPlayerId
+              : state.phase === 'AWAITING_EARTH_REORDER' && state.pendingEarthReorder
+                ? state.pendingEarthReorder.playerId
+                : state.activePlayerId;
+    const maskedView = projectView(state, { role: 'player', playerId: actorId });
+    return chooseStrategicTacticianCommand(maskedView, actorId);
+  }
 
   const player = state.players[state.activePlayerIndex]!;
   const playerId = player.id;

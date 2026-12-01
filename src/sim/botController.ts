@@ -15,6 +15,7 @@ import type {
 } from '../engine/types.js';
 import { projectView } from '../engine/visibility.js';
 import type { AgentPolicyId } from './agents.js';
+import { chooseStrategicTacticianCommand } from './strategicAgent.js';
 
 export type PlayControlMode = 'human-vs-bot' | 'hotseat' | 'auto-sim';
 
@@ -318,6 +319,9 @@ export function chooseFairBotCommand(
   botPlayerId: string,
   policy: AgentPolicyId
 ): Command | null {
+  if (policy === 'strategic-tactician') {
+    return chooseStrategicTacticianCommand(view, botPlayerId);
+  }
   if (view.status !== 'playing') return null;
   if (view.viewer.role !== 'player' || view.viewer.playerId !== botPlayerId) {
     throw new Error(

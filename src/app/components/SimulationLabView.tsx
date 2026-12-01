@@ -83,6 +83,7 @@ export function SimulationLabView({
           value={simPolicy}
           onChange={(e) => onSetSimPolicy(e.target.value as AgentPolicyId)}
         >
+          <option value="strategic-tactician">Policy: strategic-tactician (Visibility-Safe)</option>
           <option value="bluffing-rival">Policy: bluffing-rival</option>
           <option value="evolution-greedy">Policy: evolution-greedy</option>
           <option value="always-claim">Policy: always-claim</option>
