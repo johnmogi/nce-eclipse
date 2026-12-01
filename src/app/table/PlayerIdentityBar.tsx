@@ -5,6 +5,7 @@ import {
   type ProjectedPlayerView
 } from '../../engine/index.js';
 import type { PlayControlMode } from '../../sim/botController.js';
+import type { AdvisorHighlightZone } from '../components/TutorialAdvisorBar.js';
 import {
   buildZoomPayloadFromEngineCard,
   TarotCard,
@@ -18,6 +19,7 @@ export function PlayerIdentityBar({
   humanPlayerId,
   isBotActing,
   cardSkin = 'illustrated',
+  advisorHighlightZone = null,
   onZoomCard,
   onQuickActivateBonus
 }: {
@@ -26,6 +28,7 @@ export function PlayerIdentityBar({
   humanPlayerId: string;
   isBotActing: boolean;
   cardSkin?: CardSkinMode;
+  advisorHighlightZone?: AdvisorHighlightZone;
   onZoomCard?: (payload: ZoomInspectPayload) => void;
   onQuickActivateBonus: (bonusId: string) => void;
 }) {
@@ -95,7 +98,11 @@ export function PlayerIdentityBar({
         return (
           <div
             key={p.id}
-            className={`player-identity-card ${p.isActive ? 'player-card-active' : ''}`}
+            className={`player-identity-card ${p.isActive ? 'player-card-active' : ''} ${
+              advisorHighlightZone === 'lineage' && p.id === humanPlayerId
+                ? 'advisor-spotlight'
+                : ''
+            }`}
             data-testid={`player-card-${p.id}`}
           >
             <div className="player-identity-top">

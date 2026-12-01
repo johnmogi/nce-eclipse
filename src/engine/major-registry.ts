@@ -362,17 +362,43 @@ export function computeActiveMajorModifiers(params: {
 }): ActiveMajorModifiers {
   const { ruleset, board, majorPending } = params;
   const dormantSet = new Set(majorPending.map((m) => m.cardId));
-  const boardIds = [...board.parallel, ...board.event, ...board.center];
 
   const activeMajors: MajorArcanaSpec[] = [];
   const activeSet = new Set<string>();
 
   if (ruleset.features.majors) {
-    for (const id of boardIds) {
+    const latestOnly = ruleset.parallelActiveRulePolicy === 'latest_only';
+
+    // Parallel Dimension: newest-first when `latest_only` so only the most recently arrived
+    // awake Major governs table rules, while an older resident stays as an Eclipse/Triangulation Anchor.
+    // If the newest arrival is still Dormant (1 turn), the older awake Major stays Lead until it awakens.
+    if (latestOnly) {
+      for (let i = board.parallel.length - 1; i >= 0; i--) {
+        const id = board.parallel[i]!;
+        if (dormantSet.has(id)) continue;
+        const spec = LEVEL2_MAJOR_BY_ID[id];
+        if (!spec || !isMajorEffectEnabled(ruleset, id)) continue;
+        activeSet.add(id);
+        activeMajors.push(spec);
+        break;
+      }
+    } else {
+      for (const id of board.parallel) {
+        if (dormantSet.has(id)) continue;
+        const spec = LEVEL2_MAJOR_BY_ID[id];
+        if (!spec || !isMajorEffectEnabled(ruleset, id)) continue;
+        if (!activeSet.has(id)) {
+          activeSet.add(id);
+          activeMajors.push(spec);
+        }
+      }
+    }
+
+    // Event / Center board slots (e.g., Majors placed deliberately via Earth/Water)
+    for (const id of [...board.event, ...board.center]) {
       if (dormantSet.has(id)) continue;
       const spec = LEVEL2_MAJOR_BY_ID[id];
-      if (!spec) continue;
-      if (!isMajorEffectEnabled(ruleset, id)) continue;
+      if (!spec || !isMajorEffectEnabled(ruleset, id)) continue;
       if (!activeSet.has(id)) {
         activeSet.add(id);
         activeMajors.push(spec);

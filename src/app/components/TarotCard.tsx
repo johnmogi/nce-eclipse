@@ -121,6 +121,8 @@ export function TarotCard({
   highlighted,
   disabled,
   dormant,
+  parallelRole,
+  disableCardClickZoom,
   onClick,
   onZoom
 }: {
@@ -135,6 +137,8 @@ export function TarotCard({
   highlighted?: boolean;
   disabled?: boolean;
   dormant?: boolean;
+  parallelRole?: 'lead' | 'anchor' | 'dormant';
+  disableCardClickZoom?: boolean;
   onClick?: () => void;
   onZoom?: (payload: ZoomInspectPayload) => void;
 }) {
@@ -185,19 +189,50 @@ export function TarotCard({
     : masterMeta
       ? buildZoomPayloadFromMaster(masterMeta)
       : null;
+  const canClickToZoom = Boolean(
+    !isClickable && !disabled && !disableCardClickZoom && onZoom && zoomPayload && size !== 'mini'
+  );
+  const canInspect = Boolean(onZoom && zoomPayload && size !== 'mini');
 
   return (
     <div
       className={`tarot-card tarot-size-${size} ${colorClass} tarot-realm-${deck} ${
         isMajor ? 'tarot-is-major' : 'tarot-is-minor'
       } ${showArt ? 'tarot-has-art' : 'tarot-no-art'} ${isClickable ? 'clickable' : ''} ${
-        selected ? 'tarot-selected' : ''
-      } ${highlighted ? 'tarot-highlighted' : ''} ${disabled ? 'card-disabled' : ''} ${
-        dormant ? 'tarot-dormant' : ''
+        canClickToZoom ? 'tarot-zoomable' : ''
+      } ${selected ? 'tarot-selected' : ''} ${highlighted ? 'tarot-highlighted' : ''} ${
+        disabled ? 'card-disabled' : ''
+      } ${dormant ? 'tarot-dormant' : ''} ${
+        parallelRole ? `tarot-parallel-${parallelRole}` : ''
       }`}
-      onClick={isClickable ? onClick : undefined}
-      role={isClickable ? 'button' : undefined}
-      tabIndex={isClickable ? 0 : undefined}
+      title={
+        canClickToZoom
+          ? `Click to inspect ${bottomTitle} full-size`
+          : canInspect
+            ? `${bottomTitle} (Right-click or press ⤢ to inspect full-size)`
+            : undefined
+      }
+      onClick={
+        isClickable
+          ? onClick
+          : canClickToZoom
+            ? (e) => {
+                e.stopPropagation();
+                onZoom!(zoomPayload!);
+              }
+            : undefined
+      }
+      onContextMenu={
+        canInspect
+          ? (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onZoom!(zoomPayload!);
+            }
+          : undefined
+      }
+      role={isClickable || canClickToZoom ? 'button' : undefined}
+      tabIndex={isClickable || canClickToZoom ? 0 : undefined}
       onKeyDown={
         isClickable && onClick
           ? (e) => {
@@ -206,7 +241,15 @@ export function TarotCard({
                 onClick();
               }
             }
-          : undefined
+          : canClickToZoom
+            ? (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onZoom!(zoomPayload!);
+                }
+              }
+            : undefined
       }
     >
       {/* Artwork Layer */}
@@ -248,19 +291,20 @@ export function TarotCard({
         </span>
       </div>
 
-      {/* Optional Magnifier Zoom Trigger */}
+      {/* Optional Full-Art Inspect Trigger (also accessible via Right-Click or direct click when card isn't a gameplay target) */}
       {onZoom && zoomPayload && size !== 'mini' && (
         <button
           type="button"
           className="tarot-zoom-btn"
-          title="Inspect full-size artwork & lore"
+          title="Inspect full-size artwork & ability (or right-click card)"
           aria-label={`Inspect ${bottomTitle}`}
           onClick={(e) => {
             e.stopPropagation();
             onZoom(zoomPayload);
           }}
         >
-          🔍
+          <span className="tarot-zoom-icon" aria-hidden="true">⤢</span>
+          <span className="tarot-zoom-label">Zoom</span>
         </button>
       )}
 

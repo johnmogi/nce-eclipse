@@ -16,7 +16,7 @@ test.describe('Splash Screen, Pre-Game Main Menu, Guided Tutorial Advisor & 92/9
   test('plays Splash -> Main Menu -> Guided Advisor Tutorial -> Level 2 Sun & Moon Tabletop cleanly', async ({
     page
   }) => {
-    await page.setViewportSize({ width: 1440, height: 920 });
+    await page.setViewportSize({ width: 1480, height: 960 });
     await page.goto('/');
 
     // 1. Short Splash Screen renders with Sun/Moon crest and skips cleanly on click
@@ -38,18 +38,48 @@ test.describe('Splash Screen, Pre-Game Main Menu, Guided Tutorial Advisor & 92/9
     await expect(page.getByTestId('player-card-p1')).toContainText('Sunlight');
     await expect(page.getByTestId('player-card-p2')).toContainText('Moonlight');
 
-    // Verify painted low-poly Card Back images and big Tarot dimensions
+    // Verify painted low-poly Card Back images AND larger tabletop Tarot dimensions!
     const firstBoardBack = page.locator('[data-testid="board-slot-event"] .card-back-frame').first();
     await expect(firstBoardBack).toBeVisible();
+    const backBox = await firstBoardBack.boundingBox();
+    expect(backBox?.width ?? 0).toBeGreaterThanOrEqual(185);
     const backImg = firstBoardBack.locator('img.card-back-img');
     await expect(backImg).toBeVisible();
     const loadedWidth = await backImg.evaluate((el: HTMLImageElement) => el.naturalWidth);
     expect(loadedWidth).toBeGreaterThan(200);
 
+    const firstHandCard = page.locator('.hand-cards-tarot .tarot-card').first();
+    const handBox = await firstHandCard.boundingBox();
+    expect(handBox?.width ?? 0).toBeGreaterThanOrEqual(170);
+
     await page.screenshot({
       path: path.join(SHOT_DIR, '02-tutorial-advisor-tabletop.png'),
       fullPage: true
     });
+
+    // 4. Interactive Advisor walkthrough: accept proactive Evolution offer -> spotlights Lineage, then Hand, then Eclipse -> Parallel!
+    await page.getByTestId('advisor-topic-evolution').click();
+    await expect(page.getByTestId('advisor-walkthrough-controls')).toBeVisible();
+    await expect(page.getByTestId('player-card-p1')).toHaveClass(/advisor-spotlight/);
+    await page.getByTestId('advisor-next-step-btn').click();
+    await expect(page.locator('.hand-area')).toHaveClass(/advisor-spotlight/);
+    await page.screenshot({
+      path: path.join(SHOT_DIR, '02b-advisor-evolution-walkthrough.png'),
+      fullPage: true
+    });
+
+    await page.getByTestId('advisor-topic-eclipse').click();
+    await expect(page.getByTestId('board-slot-parallel')).toHaveClass(/advisor-spotlight/);
+
+    // 5. Toggle CRT terminal chrome cleanly (and back off)
+    await page.getByTestId('toggle-crt-btn').click();
+    await expect(page.locator('html')).toHaveAttribute('data-crt', 'on');
+    await page.screenshot({
+      path: path.join(SHOT_DIR, '02c-crt-tabletop.png'),
+      fullPage: true
+    });
+    await page.getByTestId('toggle-crt-btn').click();
+    await expect(page.locator('html')).toHaveAttribute('data-crt', 'off');
 
     // Dismiss Advisor cleanly and pick Left target -> Bot advises immediately!
     await page.getByTestId('dismiss-advisor-btn').click();

@@ -4,6 +4,7 @@ import {
   type ProjectedGameView
 } from '../../engine/index.js';
 import { CardBack } from '../components/CardBack.js';
+import type { AdvisorHighlightZone } from '../components/TutorialAdvisorBar.js';
 import {
   TarotCard,
   type CardSkinMode,
@@ -21,6 +22,7 @@ export function SharedBoard({
   daysBrowserOpen,
   veilTrayOpen,
   presentationHighlightZone = null,
+  advisorHighlightZone = null,
   eclipsePairingActive = false,
   onToggleDaysBrowser,
   onToggleVeilTray,
@@ -38,6 +40,7 @@ export function SharedBoard({
   daysBrowserOpen: boolean;
   veilTrayOpen: boolean;
   presentationHighlightZone?: 'veil' | 'parallel' | 'board' | 'player' | null;
+  advisorHighlightZone?: AdvisorHighlightZone;
   eclipsePairingActive?: boolean;
   onToggleDaysBrowser: () => void;
   onToggleVeilTray: () => void;
@@ -55,12 +58,34 @@ export function SharedBoard({
   const veilHighlighted = canTargetZones && elementalCtx.eligibleZones.veil;
   const topVeilCard = view.veil.length > 0 ? view.veil[view.veil.length - 1]! : null;
   const dormantSet = new Set(view.dormantMajorCardIds);
+  const activeMajorIds = new Set(view.activeMajorEffects.map((m) => m.id));
+  const isLevel2 = view.ruleset.deckProfile === 'nexus-92';
+  const latestOnlyParallel = view.ruleset.parallelActiveRulePolicy === 'latest_only';
 
-  const renderCourtTag = (cardId: string, courtBonus?: number) => {
+  const getParallelDisplayMeta = (
+    cardId: string,
+    courtBonus?: number
+  ): { tag: string; role: 'lead' | 'anchor' | 'dormant' } => {
     const dormant = dormantSet.has(cardId);
-    return dormant
-      ? `Court +${courtBonus ?? 1} · Dormant`
-      : `Court +${courtBonus ?? 1} · Active`;
+    if (dormant) {
+      return {
+        tag: isLevel2 ? '⏳ DORMANT · 1T' : `Court +${courtBonus ?? 1} · Dormant`,
+        role: 'dormant'
+      };
+    }
+    if (isLevel2) {
+      const isLead = activeMajorIds.has(cardId);
+      if (view.board.parallel.length > 1 && latestOnlyParallel) {
+        return isLead
+          ? { tag: '★ ACTIVE · LEAD', role: 'lead' }
+          : { tag: '◇ ANCHOR · ECLIPSE', role: 'anchor' };
+      }
+      return { tag: '★ ACTIVE', role: 'lead' };
+    }
+    return {
+      tag: `Court +${courtBonus ?? 1} · Active`,
+      role: 'lead'
+    };
   };
 
   return (
@@ -69,7 +94,7 @@ export function SharedBoard({
       <div
         className={`table-zone table-zone-stack ${daysClickable ? 'zone-target-eligible' : ''} ${
           elementalSelection.daysSelected || daysBrowserOpen ? 'zone-target-selected' : ''
-        }`}
+        } ${advisorHighlightZone === 'days' ? 'advisor-spotlight' : ''}`}
         data-testid="deck-of-days-zone"
         onClick={daysClickable ? onClickDaysZone : onToggleDaysBrowser}
         role="button"
@@ -146,7 +171,7 @@ export function SharedBoard({
           <div
             className={`board-slot-card board-slot-big ${eventClickable ? 'slot-target-eligible' : ''} ${
               elementalSelection.boardSlots.includes('event') ? 'slot-target-selected' : ''
-            }`}
+            } ${advisorHighlightZone === 'board-targets' ? 'advisor-spotlight' : ''}`}
             data-testid="board-slot-event"
             onClick={
               eventTargetPick
@@ -200,6 +225,7 @@ export function SharedBoard({
                     }
                     highlighted={eventClickable}
                     selected={elementalSelection.boardSlots.includes('event')}
+                    disableCardClickZoom={eventClickable}
                     onZoom={onZoomCard}
                   />
                 )
@@ -211,7 +237,9 @@ export function SharedBoard({
           <div
             className={`board-slot-card board-slot-big ${centerClickable ? 'slot-target-eligible' : ''} ${
               elementalSelection.boardSlots.includes('center') ? 'slot-target-selected' : ''
-            } ${view.centerAbandoned ? 'slot-abandoned' : ''}`}
+            } ${view.centerAbandoned ? 'slot-abandoned' : ''} ${
+              advisorHighlightZone === 'board-targets' ? 'advisor-spotlight' : ''
+            }`}
             data-testid="board-slot-center"
             onClick={
               centerTargetPick
@@ -265,6 +293,7 @@ export function SharedBoard({
                     }
                     highlighted={centerClickable}
                     selected={elementalSelection.boardSlots.includes('center')}
+                    disableCardClickZoom={centerClickable}
                     onZoom={onZoomCard}
                   />
                 )
@@ -280,7 +309,7 @@ export function SharedBoard({
               eclipsePairingActive || presentationHighlightZone === 'parallel'
                 ? 'slot-eclipse-resonance'
                 : ''
-            }`}
+            } ${advisorHighlightZone === 'parallel' ? 'advisor-spotlight' : ''}`}
             data-testid="board-slot-parallel"
             onClick={parallelClickable ? () => onClickBoardSlot('parallel') : undefined}
             role={parallelClickable ? 'button' : undefined}
@@ -319,25 +348,32 @@ export function SharedBoard({
                       highlighted={parallelClickable}
                       selected={elementalSelection.boardSlots.includes('parallel')}
                     />
-                  ) : (
-                    <TarotCard
-                      key={item.card.id}
-                      card={item.card}
-                      size={view.board.parallel.length > 1 ? 'sm' : 'board'}
-                      skin={cardSkin}
-                      dormant={dormantSet.has(item.card.id)}
-                      statusTag={
-                        isMajorCard(item.card)
-                          ? renderCourtTag(item.card.id, item.card.courtBonus)
-                          : item.privateToReader
-                            ? 'NEXT (HIDDEN)'
-                            : undefined
-                      }
-                      highlighted={parallelClickable}
-                      selected={elementalSelection.boardSlots.includes('parallel')}
-                      onZoom={onZoomCard}
-                    />
-                  )
+                  ) : (() => {
+                    const meta = isMajorCard(item.card)
+                      ? getParallelDisplayMeta(item.card.id, item.card.courtBonus)
+                      : null;
+                    return (
+                      <TarotCard
+                        key={item.card.id}
+                        card={item.card}
+                        size={view.board.parallel.length > 1 ? 'sm' : 'board'}
+                        skin={cardSkin}
+                        dormant={dormantSet.has(item.card.id)}
+                        parallelRole={meta?.role}
+                        statusTag={
+                          meta
+                            ? meta.tag
+                            : item.privateToReader
+                              ? 'NEXT (HIDDEN)'
+                              : undefined
+                        }
+                        highlighted={parallelClickable}
+                        selected={elementalSelection.boardSlots.includes('parallel')}
+                        disableCardClickZoom={parallelClickable}
+                        onZoom={onZoomCard}
+                      />
+                    );
+                  })()
                 )}
               </div>
             )}
@@ -348,7 +384,7 @@ export function SharedBoard({
             ? 'Click Left or Center to choose which card the Reader inspects'
             : eventClickable || centerClickable || parallelClickable
               ? 'Click a highlighted Board card'
-              : 'Hover or click 🔍 on any face-up card to inspect full artwork'}
+              : 'Click any face-up card (or right-click) to inspect full artwork & ability'}
         </div>
       </div>
 
@@ -356,7 +392,9 @@ export function SharedBoard({
       <div
         className={`table-zone table-zone-stack ${veilHighlighted ? 'zone-target-eligible' : ''} ${
           veilTrayOpen || elementalSelection.veilCardIds.length > 0 ? 'zone-target-selected' : ''
-        } ${presentationHighlightZone === 'veil' ? 'zone-eclipse-highlight' : ''}`}
+        } ${presentationHighlightZone === 'veil' ? 'zone-eclipse-highlight' : ''} ${
+          advisorHighlightZone === 'veil' ? 'advisor-spotlight' : ''
+        }`}
         data-testid="veil-zone"
         onClick={onToggleVeilTray}
         role="button"
@@ -383,6 +421,7 @@ export function SharedBoard({
               statusTag="TOP OF VEIL"
               highlighted={veilHighlighted}
               selected={elementalSelection.veilCardIds.length > 0}
+              disableCardClickZoom
               onZoom={onZoomCard}
             />
           ) : (

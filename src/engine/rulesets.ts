@@ -121,6 +121,7 @@ export const RULESET_PRESETS: Readonly<Record<string, Ruleset>> = {
     ...BASE_E_DEFAULTS,
     selectableReadingTarget: true,
     majorEclipsePairingPolicy: 'paired_number',
+    parallelActiveRulePolicy: 'latest_only',
     catalystTrigger: 'first_eclipse',
     catalystCardCount: 12,
     catalystDestination: 'veil',

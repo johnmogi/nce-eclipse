@@ -3443,22 +3443,318 @@ select {
   border: 1px solid rgba(255, 255, 255, 0.25);
 }
 
-/* Guided Tutorial Live Advisor Bar */
+/* ========================================================================= */
+/* BIGGER TABLETOP ARTWORK, PARALLEL LEAD/ANCHOR, INTERACTIVE ADVISOR & CRT  */
+/* ========================================================================= */
+
+.app-shell {
+  max-width: 1640px;
+  padding: 8px 18px 20px;
+  gap: 8px;
+}
+
+/* Bigger, Museum-Grade Tabletop Card Art (Desktop ≥1420px) */
+.table-zones-big {
+  grid-template-columns: 226px minmax(670px, 1fr) 226px;
+  gap: 12px;
+}
+
+.board-three-slots-big {
+  grid-template-columns: repeat(3, minmax(204px, 1fr));
+  gap: 10px;
+}
+
+.tarot-size-board,
+.card-back-board,
+.tarot-empty-board {
+  width: 192px;
+  height: 320px;
+}
+
+.board-slot-big {
+  padding: 7px 7px 8px;
+  gap: 6px;
+  min-height: 356px;
+}
+
+.tarot-size-hand,
+.card-back-hand {
+  width: 176px;
+  height: 294px;
+}
+
+.hand-cards-tarot {
+  gap: 16px;
+  padding: 8px 6px 4px;
+}
+
+/* Let more of the painting breathe through a slimmer bottom scrim */
+.tarot-bottom-scrim {
+  padding: 14px 8px 6px;
+  background: linear-gradient(
+    to top,
+    rgba(6, 10, 14, 0.9) 0%,
+    rgba(6, 10, 14, 0.62) 54%,
+    rgba(6, 10, 14, 0) 100%
+  );
+}
+
+/* Effortless Click-to-Inspect & Hover Zoom Pill */
+.tarot-card.tarot-zoomable {
+  cursor: zoom-in;
+}
+
+.tarot-card.tarot-zoomable:hover {
+  transform: translateY(-6px);
+  border-color: var(--accent);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.56), 0 0 0 2px color-mix(in srgb, var(--accent) 44%, transparent);
+}
+
+.tarot-zoom-btn {
+  position: absolute;
+  top: 34px;
+  right: 7px;
+  z-index: 4;
+  width: auto;
+  min-width: 28px;
+  height: 26px;
+  padding: 0 7px;
+  gap: 4px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  background: rgba(8, 14, 22, 0.84);
+  color: #f8fafc;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: zoom-in;
+  opacity: 0.78;
+  transition: opacity 0.14s ease, transform 0.14s ease, border-color 0.14s ease, padding 0.14s ease;
+}
+
+.tarot-zoom-label {
+  display: none;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.tarot-card:hover .tarot-zoom-label,
+.tarot-zoom-btn:focus-visible .tarot-zoom-label {
+  display: inline;
+}
+
+.tarot-card:hover .tarot-zoom-btn,
+.tarot-zoom-btn:focus-visible {
+  opacity: 1;
+  padding: 0 9px;
+  border-color: var(--accent);
+  background: rgba(11, 24, 22, 0.94);
+  transform: scale(1.04);
+}
+
+/* 2-Slot Parallel Dimension: Larger Fan + Unmistakable Lead vs Anchor Hierarchy */
+.parallel-cards-row {
+  gap: 0;
+  align-items: flex-end;
+  padding-top: 6px;
+}
+
+.parallel-cards-row .tarot-size-sm,
+.parallel-cards-row .card-back-sm {
+  width: 132px;
+  height: 220px;
+}
+
+.parallel-cards-row > *:nth-child(2) {
+  margin-left: -26px;
+  z-index: 3;
+}
+
+.tarot-card.tarot-parallel-lead {
+  border-color: #f6c95e !important;
+  box-shadow:
+    0 14px 30px rgba(0, 0, 0, 0.58),
+    0 0 0 2px rgba(246, 201, 94, 0.55),
+    0 0 18px rgba(245, 158, 11, 0.32);
+  transform: translateY(-4px);
+  z-index: 4;
+}
+
+.tarot-card.tarot-parallel-anchor {
+  filter: saturate(0.62) brightness(0.84);
+  border-color: rgba(148, 163, 184, 0.55) !important;
+  transform: translateY(6px) scale(0.95);
+  z-index: 1;
+}
+
+.tarot-card.tarot-parallel-anchor:hover {
+  filter: saturate(1) brightness(1);
+  transform: translateY(-6px) scale(1);
+  z-index: 6;
+}
+
+.tarot-card.tarot-parallel-anchor .tarot-status-tag {
+  background: rgba(51, 65, 85, 0.85);
+  border-color: rgba(148, 163, 184, 0.65);
+  color: #cbd5e1;
+}
+
+.tarot-card.tarot-parallel-lead .tarot-status-tag {
+  background: rgba(245, 158, 11, 0.92);
+  border-color: #fef3c7;
+  color: #1c1002;
+}
+
+/* Responsive Scaling (Keeps Big Art Smooth at 1366px, 1280px, 1024px & Drawer Open) */
+@media (max-width: 1420px) {
+  .table-zones-big {
+    grid-template-columns: 204px minmax(596px, 1fr) 204px;
+    gap: 10px;
+  }
+
+  .board-three-slots-big {
+    grid-template-columns: repeat(3, minmax(182px, 1fr));
+    gap: 8px;
+  }
+
+  .tarot-size-board,
+  .card-back-board,
+  .tarot-empty-board {
+    width: 172px;
+    height: 286px;
+  }
+
+  .board-slot-big {
+    min-height: 322px;
+  }
+
+  .tarot-size-hand,
+  .card-back-hand {
+    width: 162px;
+    height: 270px;
+  }
+
+  .parallel-cards-row .tarot-size-sm,
+  .parallel-cards-row .card-back-sm {
+    width: 118px;
+    height: 196px;
+  }
+}
+
+@media (max-width: 1180px) {
+  .table-zones-big {
+    grid-template-columns: 176px minmax(490px, 1fr) 176px;
+    gap: 8px;
+  }
+
+  .board-three-slots-big {
+    grid-template-columns: repeat(3, minmax(150px, 1fr));
+    gap: 6px;
+  }
+
+  .tarot-size-board,
+  .card-back-board,
+  .tarot-empty-board {
+    width: 146px;
+    height: 244px;
+  }
+
+  .board-slot-big {
+    min-height: 278px;
+  }
+
+  .tarot-size-hand,
+  .card-back-hand {
+    width: 142px;
+    height: 236px;
+  }
+
+  .parallel-cards-row .tarot-size-sm,
+  .parallel-cards-row .card-back-sm {
+    width: 102px;
+    height: 170px;
+  }
+}
+
+.stage-with-drawer .table-zones-big {
+  grid-template-columns: 170px minmax(470px, 1fr) 170px;
+  gap: 8px;
+}
+
+.stage-with-drawer .board-three-slots-big {
+  grid-template-columns: repeat(3, minmax(146px, 1fr));
+  gap: 6px;
+}
+
+.stage-with-drawer .tarot-size-board,
+.stage-with-drawer .card-back-board,
+.stage-with-drawer .tarot-empty-board {
+  width: 142px;
+  height: 236px;
+}
+
+.stage-with-drawer .board-slot-big {
+  min-height: 272px;
+}
+
+/* Interactive Guided Tutorial Advisor Bar & Zone Spotlights */
 .tutorial-advisor-bar {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 14px;
   border-radius: 12px;
-  border: 1.5px solid rgba(240, 179, 84, 0.72);
-  background: linear-gradient(90deg, rgba(240, 179, 84, 0.14), rgba(19, 32, 29, 0.96));
+  border: 1.5px solid rgba(240, 179, 84, 0.78);
+  background: linear-gradient(95deg, rgba(240, 179, 84, 0.14), rgba(16, 30, 27, 0.96) 55%);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.28);
+}
+
+.tutorial-advisor-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tutorial-advisor-topics {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.advisor-topic-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(10, 18, 16, 0.65);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+}
+
+.advisor-topic-chip:hover {
+  border-color: var(--warn);
+  color: var(--text);
+}
+
+.advisor-topic-chip.advisor-topic-active {
+  background: color-mix(in srgb, var(--warn) 24%, var(--surface));
+  border-color: var(--warn);
+  color: #fde68a;
 }
 
 .tutorial-advisor-main {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 }
 
 .tutorial-advisor-header {
@@ -3469,12 +3765,139 @@ select {
   font-size: 13.5px;
 }
 
+.advisor-step-pill {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(69, 196, 147, 0.16);
+  border: 1px solid rgba(69, 196, 147, 0.5);
+  color: #8ef0c7;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+.advisor-focus-indicator {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(240, 179, 84, 0.18);
+  border: 1px solid rgba(240, 179, 84, 0.55);
+  color: #fde68a;
+  font-size: 11px;
+  font-weight: 700;
+}
+
 .tutorial-advisor-body {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text);
+  line-height: 1.45;
 }
 
 .tutorial-advisor-extra {
   font-size: 11.5px;
   color: #fde68a;
+}
+
+.advisor-walkthrough-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.advisor-step-dots {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--muted);
+  font-family: var(--mono);
+}
+
+.advisor-offer-strip {
+  margin-top: 3px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px dashed rgba(240, 179, 84, 0.65);
+  background: rgba(240, 179, 84, 0.09);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  color: #fef3c7;
+}
+
+@keyframes advisorBeaconPulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 2px rgba(240, 179, 84, 0.85),
+      0 0 22px rgba(240, 179, 84, 0.36);
+  }
+  50% {
+    box-shadow:
+      0 0 0 3px rgba(69, 196, 147, 0.9),
+      0 0 28px rgba(69, 196, 147, 0.44);
+  }
+}
+
+.advisor-spotlight {
+  position: relative;
+  border-color: var(--warn) !important;
+  animation: advisorBeaconPulse 2.1s ease-in-out infinite;
+}
+
+.advisor-spotlight-wrap {
+  border-radius: 12px;
+  border: 1.5px solid var(--warn);
+}
+
+/* Subtle Toggleable CRT Terminal Chrome (Card Art Stays 100% Crisp & Unfiltered!) */
+[data-crt='on'] body {
+  background-color: #060d0b;
+  background-image:
+    radial-gradient(ellipse at center, rgba(69, 196, 147, 0.09) 0%, rgba(4, 10, 8, 0.94) 82%),
+    repeating-linear-gradient(
+      to bottom,
+      rgba(130, 255, 200, 0.028) 0px,
+      rgba(130, 255, 200, 0.028) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+}
+
+[data-crt='on'] .topbar,
+[data-crt='on'] .table-panel,
+[data-crt='on'] .tutorial-advisor-bar,
+[data-crt='on'] .tools-drawer,
+[data-crt='on'] .menu-hero,
+[data-crt='on'] .menu-tile {
+  border-color: rgba(69, 196, 147, 0.48);
+  box-shadow:
+    inset 0 0 28px rgba(69, 196, 147, 0.06),
+    0 0 18px rgba(10, 32, 24, 0.72);
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(69, 196, 147, 0.032) 0px,
+    rgba(69, 196, 147, 0.032) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+}
+
+[data-crt='on'] .table-brand,
+[data-crt='on'] .table-zone-title,
+[data-crt='on'] .slot-heading,
+[data-crt='on'] .menu-title,
+[data-crt='on'] .splash-title {
+  font-family: var(--mono);
+  text-shadow: 0 0 10px rgba(69, 196, 147, 0.45);
+}
+
+[data-crt='on'] .tarot-card,
+[data-crt='on'] .card-back-frame,
+[data-crt='on'] .card-zoom-img {
+  /* Explicitly keep painted artwork razor-sharp with zero scanline distortion */
+  background-image: none;
 }

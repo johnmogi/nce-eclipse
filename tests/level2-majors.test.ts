@@ -243,6 +243,43 @@ describe('Level 2 — Sunlight & Moonlight Major Arcana Specification v0.1', () 
     expect(endRes.state.phase).toBe('AWAITING_MARKET');
   });
 
+  it('2-slot Parallel latest_only: newest awake Major leads while older resident stays as Eclipse/Triangulation Anchor without colliding', () => {
+    const raw = createGame(baseRuleset, 'l2-parallel-latest-only', {
+      overrideVeil: ['SUN-ROSES-02', 'MOON-AIR-03']
+    });
+    const baseWithoutMajors: GameState = {
+      ...raw,
+      days: raw.days.filter((id) => id !== 'SUN-MAJ-04' && id !== 'MOON-MAJ-02'),
+      veil: [...raw.veil.filter((id) => id !== 'SUN-MAJ-04' && id !== 'MOON-MAJ-02'), ...raw.board.parallel]
+    };
+
+    // Case 1: Sun Lighthouse (older) is awake, Reflection (newer) just arrived DORMANT -> Sun Lighthouse still leads!
+    const arrivalTurn: GameState = {
+      ...baseWithoutMajors,
+      board: {
+        ...baseWithoutMajors.board,
+        parallel: ['SUN-MAJ-04', 'MOON-MAJ-02']
+      },
+      majorPending: [{ cardId: 'MOON-MAJ-02', dormantUntilTurn: raw.turn + 1 }]
+    };
+    const v1 = projectView(arrivalTurn, { role: 'player', playerId: 'p1' });
+    expect(v1.activeMajorEffects.map((m) => m.id)).toEqual(['SUN-MAJ-04']);
+    expect(v1.zoneVisibility.veil).toBe('hidden');
+    expect(v1.players[1]!.hand).not.toBeNull();
+
+    // Case 2: Next turn, Reflection awakens -> Reflection takes the Lead; Sun Lighthouse shifts to Anchor (no rule clash!)
+    const nextTurnAwake: GameState = {
+      ...arrivalTurn,
+      majorPending: []
+    };
+    const v2 = projectView(nextTurnAwake, { role: 'player', playerId: 'p1' });
+    expect(v2.activeMajorEffects.map((m) => m.id)).toEqual(['MOON-MAJ-02']);
+    expect(v2.zoneVisibility).toEqual({ days: 'top_only', veil: 'top_only' });
+    expect(v2.players[1]!.hand).toBeNull();
+    // Both Majors still physically stand in Parallel so either can spark an Eclipse or Triangulation!
+    expect(v2.board.parallel).toHaveLength(2);
+  });
+
   it('supports comparative simulation between paired_number and any_sun_moon_opposite_realm Eclipse pairing with 0 failures', () => {
     const pairedBatch = runSimulationBatch({
       ruleset: baseRuleset,

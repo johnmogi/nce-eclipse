@@ -36,7 +36,10 @@ import { RulesView, type RulesDraftState } from './components/RulesView.js';
 import { SavedGamesPanel } from './components/SavedGamesPanel.js';
 import { SimulationLabView } from './components/SimulationLabView.js';
 import { SplashScreen } from './components/SplashScreen.js';
-import { TutorialAdvisorBar } from './components/TutorialAdvisorBar.js';
+import {
+  TutorialAdvisorBar,
+  type AdvisorHighlightZone
+} from './components/TutorialAdvisorBar.js';
 import { PlayTable } from './table/PlayTable.js';
 import {
   getElementalTargetContext,
@@ -190,6 +193,8 @@ export function App() {
     return 'splash';
   });
   const [advisorVisible, setAdvisorVisible] = useState<boolean>(false);
+  const [advisorHighlightZone, setAdvisorHighlightZone] = useState<AdvisorHighlightZone>(null);
+  const [crtMode, setCrtMode] = useState<boolean>(false);
 
   const [rulesDraft, setRulesDraft] = useState<RulesDraftState>(() =>
     rulesetToDraft(RULESET_PRESETS[DEFAULT_PRESET_ID]!)
@@ -218,6 +223,16 @@ export function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.dataset.crt = crtMode ? 'on' : 'off';
+  }, [crtMode]);
+
+  useEffect(() => {
+    if (!advisorVisible || tab !== 'play') {
+      setAdvisorHighlightZone(null);
+    }
+  }, [advisorVisible, tab]);
 
   useEffect(() => {
     let cancelled = false;
@@ -992,12 +1007,21 @@ export function App() {
               type="button"
               className={`btn btn-sm ${advisorVisible ? 'btn-active' : ''}`}
               data-testid="toggle-advisor-btn"
-              title="Toggle live step-by-step Tutorial Advisor"
+              title="Toggle interactive step-by-step Tutorial Advisor with board spotlights"
               onClick={() => setAdvisorVisible((v) => !v)}
             >
               🧭 Advisor
             </button>
           )}
+          <button
+            type="button"
+            className={`btn btn-sm ${crtMode ? 'btn-active' : ''}`}
+            data-testid="toggle-crt-btn"
+            title="Toggle subtle retro CRT terminal frame (keeps card artwork razor-sharp)"
+            onClick={() => setCrtMode((v) => !v)}
+          >
+            📺 CRT
+          </button>
           <button
             type="button"
             className={`btn btn-sm ${tab === 'deck' ? 'btn-active' : ''}`}
@@ -1242,6 +1266,7 @@ export function App() {
         <TutorialAdvisorBar
           view={displayedView}
           humanPlayerId={HUMAN_PLAYER_ID}
+          onHighlightZoneChange={setAdvisorHighlightZone}
           onDismiss={() => setAdvisorVisible(false)}
         />
       )}
@@ -1267,6 +1292,7 @@ export function App() {
             elementalCtx={elementalCtx}
             daysBrowserOpen={daysBrowserOpen}
             veilTrayOpen={veilTrayOpen}
+            advisorHighlightZone={advisorVisible ? advisorHighlightZone : null}
             onToggleDaysBrowser={() => setDaysBrowserOpen((open) => !open)}
             onOpenDaysBrowser={() => setDaysBrowserOpen(true)}
             onToggleVeilTray={() => setVeilTrayOpen((open) => !open)}

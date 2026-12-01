@@ -49,6 +49,7 @@ export type ElementalActionsPerTurnPolicy = 1 | 2 | 3 | 'unlimited';
 export type AbandonedClaimPolicy = 'free_treasure_legacy' | 'free_no_prep';
 export type MajorDeparturePolicy = 'lifo' | 'fifo';
 export type MajorEclipsePairingPolicy = 'paired_number' | 'any_sun_moon_opposite_realm';
+export type ParallelActiveRulePolicy = 'latest_only' | 'all_active';
 export type EclipseCardDisposition = 'both_to_veil' | 'keep_one_beside_ace' | 'keep_pair_beside_ace';
 export type StartingAceSelectionPolicy = 'fixed' | 'random_distinct' | 'random_opposite_color';
 export type CatalystTriggerPolicy =
@@ -188,6 +189,7 @@ export interface Ruleset {
   readonly majorContentionEnabled?: boolean; // Classic MVP R2: dedicated Parallel + contention/LIFO + Rank 7-9 choice (no auto-overflow)
   readonly majorDefaultDeparture?: MajorDeparturePolicy; // Default 'lifo' (arriving exits; incumbent stays)
   readonly majorEclipsePairingPolicy?: MajorEclipsePairingPolicy; // Level 2 Sun/Moon pairing rule ('paired_number' | 'any_sun_moon_opposite_realm')
+  readonly parallelActiveRulePolicy?: ParallelActiveRulePolicy; // 2-slot Parallel: 'latest_only' (newest awake Major leads; older stays Eclipse/Triangulation Anchor) | 'all_active'
   readonly twoSlotTriangulationMode?: 'three_slots_only' | 'parallel_plus_board'; // Opt-in deliberate 2-slot Triangulation rule
   readonly autoClaimTreasures?: boolean; // RD-16 Option B: auto-claim zero-decision Treasures (7-9) while keeping Barriers/Trials manual
   readonly immediateBoardRefillOnClaim?: boolean; // Immediately slide/refill vacated Center/Event slots on active player's turn (can trigger Eclipses)

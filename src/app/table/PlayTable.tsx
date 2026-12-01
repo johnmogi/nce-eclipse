@@ -14,6 +14,7 @@ import {
   type Viewer
 } from '../../engine/index.js';
 import { CardZoomModal } from '../components/CardZoomModal.js';
+import type { AdvisorHighlightZone } from '../components/TutorialAdvisorBar.js';
 import {
   TarotCard,
   type CardSkinMode,
@@ -178,7 +179,8 @@ export function PlayTable({
   onSkipPresentationStage,
   onSkipAllPresentation,
   onPlayAnotherSeed,
-  onWatchFullReplay
+  onWatchFullReplay,
+  advisorHighlightZone = null
 }: {
   view: ProjectedGameView;
   viewer: Viewer;
@@ -222,6 +224,7 @@ export function PlayTable({
   onSkipAllPresentation: () => void;
   onPlayAnotherSeed: () => void;
   onWatchFullReplay: () => void;
+  advisorHighlightZone?: AdvisorHighlightZone;
 }) {
   const isPresenting = Boolean(activePresentationItem && activePresentationBeat);
   const isHumanVsBot = controlMode === 'human-vs-bot';
@@ -513,6 +516,7 @@ export function PlayTable({
         humanPlayerId={humanPlayerId}
         isBotActing={isBotActing}
         cardSkin={cardSkin}
+        advisorHighlightZone={advisorHighlightZone}
         onZoomCard={setZoomCard}
         onQuickActivateBonus={(bonusId) => {
           onSelectBonusForElemental(bonusId);
@@ -523,7 +527,9 @@ export function PlayTable({
       {/* ACTIVE LEVEL 2 MAJOR EFFECTS BANNER */}
       {view.activeMajorEffects.length > 0 && (
         <div className="active-majors-strip" data-testid="active-majors-strip">
-          <span className="badge badge-warn">✦ Active Major</span>
+          <span className="badge badge-warn">
+            ★ Active Lead Major{view.board.parallel.length > 1 ? ' (Newest Awake)' : ''}
+          </span>
           {view.activeMajorEffects.map((m) => (
             <span key={m.id} className="active-major-item">
               <strong>{m.title}:</strong> {m.abilitySummary}
@@ -549,6 +555,7 @@ export function PlayTable({
         daysBrowserOpen={daysBrowserOpen}
         veilTrayOpen={veilTrayOpen}
         presentationHighlightZone={activePresentationBeat?.highlightZone ?? null}
+        advisorHighlightZone={advisorHighlightZone}
         eclipsePairingActive={
           activePresentationBeat?.kind === 'arrival' ||
           activePresentationBeat?.kind === 'eclipse'
@@ -652,44 +659,50 @@ export function PlayTable({
           onSkipAll={onSkipAllPresentation}
         />
       ) : (
-        <ActionDock
-          view={view}
-          controlMode={controlMode}
-          humanPlayerId={humanPlayerId}
-          activePlayer={activePlayer}
-          focusedPlayer={focusedPlayer}
-          canActAsActivePlayer={canActAsActivePlayer && !isPresenting}
-          canActAsReader={canActAsReader && !isPresenting}
-          isBotActing={isBotActing}
-          liveReconciliation={liveReconciliation}
-          selectedSacrificeIds={selectedSacrificeIds}
-          selectedExchangeCardId={selectedExchangeCardId}
-          revealedHandMode={revealedHandMode}
-          canUseRevealedBoardHandElemental={canUseRevealedBoardHandElemental && !isPresenting}
-          isRevealedElementalActive={isRevealedElementalActive}
-          isBonusWindow={isBonusWindow}
-          elementalSelection={elementalSelection}
-          elementalCtx={elementalCtx}
-          earthPeekOrder={earthPeekOrder}
-          onMovePeekCard={movePeekCard}
-          onSetRevealedHandMode={setRevealedHandMode}
-          onClearSacrifices={onClearSacrifices}
-          onSelectBonusForElemental={onSelectBonusForElemental}
-          onCancelElemental={onCancelElemental}
-          onUpdateElementalSelection={onUpdateElementalSelection}
-          onOpenDaysBrowser={onOpenDaysBrowser}
-          onSwitchViewer={(next) => onSwitchViewer(next)}
-          onSendCommand={onSendCommand}
-          onAskBotForOffer={onAskBotForOffer}
-          botMarketMessage={botMarketMessage}
-          onPlayAnotherSeed={onPlayAnotherSeed}
-          onWatchFullReplay={onWatchFullReplay}
-        />
+        <div className={advisorHighlightZone === 'action-dock' ? 'advisor-spotlight advisor-spotlight-wrap' : ''}>
+          <ActionDock
+            view={view}
+            controlMode={controlMode}
+            humanPlayerId={humanPlayerId}
+            activePlayer={activePlayer}
+            focusedPlayer={focusedPlayer}
+            canActAsActivePlayer={canActAsActivePlayer && !isPresenting}
+            canActAsReader={canActAsReader && !isPresenting}
+            isBotActing={isBotActing}
+            liveReconciliation={liveReconciliation}
+            selectedSacrificeIds={selectedSacrificeIds}
+            selectedExchangeCardId={selectedExchangeCardId}
+            revealedHandMode={revealedHandMode}
+            canUseRevealedBoardHandElemental={canUseRevealedBoardHandElemental && !isPresenting}
+            isRevealedElementalActive={isRevealedElementalActive}
+            isBonusWindow={isBonusWindow}
+            elementalSelection={elementalSelection}
+            elementalCtx={elementalCtx}
+            earthPeekOrder={earthPeekOrder}
+            onMovePeekCard={movePeekCard}
+            onSetRevealedHandMode={setRevealedHandMode}
+            onClearSacrifices={onClearSacrifices}
+            onSelectBonusForElemental={onSelectBonusForElemental}
+            onCancelElemental={onCancelElemental}
+            onUpdateElementalSelection={onUpdateElementalSelection}
+            onOpenDaysBrowser={onOpenDaysBrowser}
+            onSwitchViewer={(next) => onSwitchViewer(next)}
+            onSendCommand={onSendCommand}
+            onAskBotForOffer={onAskBotForOffer}
+            botMarketMessage={botMarketMessage}
+            onPlayAnotherSeed={onPlayAnotherSeed}
+            onWatchFullReplay={onWatchFullReplay}
+          />
+        </div>
       )}
 
       {/* HAND AREA (HIDDEN DURING MARKET SINCE MARKET HAS ITS OWN OFFER HAND) */}
       {view.phase !== 'AWAITING_MARKET' && (
-        <div className={`hand-area ${canPickElementalHandCard ? 'hand-area-elemental' : ''}`}>
+        <div
+          className={`hand-area ${canPickElementalHandCard ? 'hand-area-elemental' : ''} ${
+            advisorHighlightZone === 'hand' ? 'advisor-spotlight' : ''
+          }`}
+        >
           <div className="hand-area-header">
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
               <strong>
