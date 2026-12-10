@@ -26,8 +26,10 @@ import {
   drawNextMinorRoutingMajors,
   evaluateCombos,
   getActiveCourtAuraVP,
+  hasPendingMajorChainWork,
   isMajorCard,
   resolveMajorArrival,
+  resolveParallelOverflowAfterLock,
   resolveRank7MajorChoice,
   type MajorMutableBoard
 } from './majors.js';
@@ -65,6 +67,7 @@ import type {
   MajorPendingEntry,
   MarketState,
   PendingEarthReorderState,
+  PendingMajorChainLockState,
   PendingMajorContentionState,
   PendingReaderEventRewardState,
   PlayerState,
@@ -96,6 +99,7 @@ const FUTURE_FEATURE_COMMANDS: Readonly<
   RejectTrade: { flag: 'tradingMarket', label: 'Trading Market (Classic MVP)' },
   CloseMarket: { flag: 'tradingMarket', label: 'Trading Market (Classic MVP)' },
   ChooseMajorExit: { flag: 'majors', label: 'Major Arcana Contention (Classic MVP)' },
+  LockMajorChain: { flag: 'majors', label: 'Major Chain Lock (Track C)' },
   ResolveEntropy: { flag: 'moonSunCycle', label: 'Moon/Sun Entropy Cycle (Milestone F)' }
 };
 
@@ -168,6 +172,19 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
         message: `Only ${state.pendingMajorContention.playerId} can resolve this Major contention.`
       });
     }
+  } else if (command.type === 'LockMajorChain') {
+    if (state.phase !== 'AWAITING_MAJOR_CHAIN_LOCK' || !state.pendingMajorChainLock) {
+      return fail(state, command, {
+        code: 'INVALID_PHASE',
+        message: `LockMajorChain is only valid during AWAITING_MAJOR_CHAIN_LOCK (current: ${state.phase}).`
+      });
+    }
+    if (command.playerId !== state.pendingMajorChainLock.playerId) {
+      return fail(state, command, {
+        code: 'NOT_ACTIVE_PLAYER',
+        message: `Only ${state.pendingMajorChainLock.playerId} can lock this staged Major chain.`
+      });
+    }
   } else if (command.type === 'ResolveReaderEventReward') {
     if (state.phase !== 'AWAITING_READER_EVENT_REWARD' || !state.pendingReaderEventReward) {
       return fail(state, command, {
@@ -206,6 +223,8 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
   let veil = [...state.veil];
   let reserve = [...state.reserve];
   let catalystTriggered = Boolean(state.catalystTriggered);
+  let nexusCycleCount = state.nexusCycleCount ?? 0;
+  let nexusOpenerPlayerId: string | null = state.nexusOpenerPlayerId ?? null;
   let boardEvent = [...state.board.event];
   let boardCenter = [...state.board.center];
   let boardParallel = [...state.board.parallel];
@@ -220,6 +239,9 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
   const readingHistory: ReadingRecord[] = [...state.readingHistory];
   let pendingEarthReorder: PendingEarthReorderState | null = state.pendingEarthReorder
     ? { ...state.pendingEarthReorder, peekedCardIds: [...state.pendingEarthReorder.peekedCardIds] }
+    : null;
+  let pendingMajorChainLock: PendingMajorChainLockState | null = state.pendingMajorChainLock
+    ? { ...state.pendingMajorChainLock }
     : null;
   let pendingMajorContention: PendingMajorContentionState | null = state.pendingMajorContention
     ? { ...state.pendingMajorContention }
@@ -341,6 +363,10 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
     centerAbandoned,
     abandonedByPlayerId,
     majorPending,
+    rngState,
+    nexusCycleCount,
+    nexusOpenerPlayerId,
+    nexusOpenedThisStep: false,
     provenance: deriveEclipseProvenance(provenanceOverride),
     newEvents,
     nextSeq
@@ -357,6 +383,48 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
     centerAbandoned = ctx.centerAbandoned;
     abandonedByPlayerId = ctx.abandonedByPlayerId;
     majorPending = ctx.majorPending;
+    if (ctx.rngState !== undefined) rngState = ctx.rngState;
+    if (ctx.nexusCycleCount !== undefined) nexusCycleCount = ctx.nexusCycleCount;
+    if (ctx.nexusOpenerPlayerId !== undefined) nexusOpenerPlayerId = ctx.nexusOpenerPlayerId;
+  };
+
+  const applyNexusOpenedIfAny = (ctx: MajorMutableBoard): boolean => {
+    if (!ctx.nexusOpenedThisStep) return false;
+    currentReading = null;
+    pendingReaderEventReward = null;
+    deferredReaderEventReward = null;
+    pendingMajorChainLock = null;
+    pendingMajorContention = null;
+    const currentActive = players[activePlayerIndex]!;
+    phase =
+      currentActive.hand.length > state.ruleset.maxHandSize
+        ? 'AWAITING_HAND_DISCARD'
+        : 'READY_TO_END_TURN';
+    return true;
+  };
+
+  const enterMajorChainLock = (
+    source: string,
+    resumeContext: MajorContentionResumeContext | 'return_to_phase',
+    returnPhase: GamePhase,
+    opts: {
+      prevEventId?: string | null;
+      prevCenterId?: string | null;
+      deferReadingForPreElemental?: boolean;
+    } = {}
+  ): void => {
+    pendingMajorChainLock = {
+      playerId: players[activePlayerIndex]!.id,
+      source,
+      resumeContext,
+      returnPhase,
+      ...(opts.prevEventId !== undefined ? { prevEventId: opts.prevEventId } : {}),
+      ...(opts.prevCenterId !== undefined ? { prevCenterId: opts.prevCenterId } : {}),
+      ...(opts.deferReadingForPreElemental !== undefined
+        ? { deferReadingForPreElemental: opts.deferReadingForPreElemental }
+        : {})
+    };
+    phase = 'AWAITING_MAJOR_CHAIN_LOCK';
   };
 
   const applyComboOutcomeIfAny = (found: GameOutcome | undefined, source: string): boolean => {
@@ -364,6 +432,8 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
     comboOutcome = found;
     phase = 'GAME_OVER';
     currentReading = null;
+    pendingMajorChainLock = null;
+    pendingMajorContention = null;
     newEvents.push(
       makeEvent(nextSeq(), turn, round, 'GAME_OVER', state.ruleset.version, {
         actor: 'system',
@@ -379,11 +449,67 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
     return true;
   };
 
-  const runComboCheck = (source: string): boolean => {
+  const runComboCheck = (
+    source: string,
+    deferCtx?: {
+      returnPhase: GamePhase;
+      prevEventId?: string | null;
+      prevCenterId?: string | null;
+    }
+  ): boolean => {
     if (!state.ruleset.features.eclipse && !state.ruleset.features.triangulation) return false;
     const mctx = makeMajorBoardCtx();
+    if (state.ruleset.deferMajorResolutionUntilLock) {
+      // If we are ALREADY inside AWAITING_MAJOR_CHAIN_LOCK (e.g., player staged a 3rd Major via Earth/Water),
+      // keep pendingMajorChainLock intact until the player explicitly dispatches LockMajorChain!
+      if (pendingMajorChainLock) {
+        phase = 'AWAITING_MAJOR_CHAIN_LOCK';
+        return true;
+      }
+      const work = hasPendingMajorChainWork(mctx);
+      if (work.shouldStageLock) {
+        const stagedIds = [
+          ...boardParallel,
+          ...boardEvent,
+          ...boardCenter
+        ].filter((id) => isMajorCard(state.cards[id]));
+        newEvents.push(
+          makeEvent(nextSeq(), turn, round, 'AWAITING_MAJOR_CHAIN_LOCK', state.ruleset.version, {
+            actor: players[activePlayerIndex]!.id,
+            type: 'MajorChainStaged',
+            affectedCardIds: stagedIds,
+            source,
+            reason: work.hasTriangulation
+              ? 'triangulation-ready-for-lock'
+              : work.hasEclipsePair
+                ? 'eclipse-pair-deferred-for-lock'
+                : 'parallel-overflow-deferred-for-lock',
+            visibility: 'public',
+            summary: `Major Chain staged (${stagedIds.map((id) => state.cards[id]!.shortLabel).join(' · ')}): ${players[activePlayerIndex]!.name} may stage a legal follow-up elemental action or Lock Major Chain (Triangulation checked first).`,
+            payload: {
+              stagedMajorIds: stagedIds,
+              hasTriangulation: work.hasTriangulation,
+              hasEclipsePair: work.hasEclipsePair,
+              hasParallelOverflow: work.hasParallelOverflow
+            }
+          })
+        );
+        enterMajorChainLock(
+          source,
+          'return_to_phase',
+          deferCtx?.returnPhase ?? state.phase,
+          {
+            prevEventId: deferCtx?.prevEventId,
+            prevCenterId: deferCtx?.prevCenterId
+          }
+        );
+        return true;
+      }
+      return false;
+    }
     const res = evaluateCombos(mctx);
     syncFromMajorBoardCtx(mctx);
+    if (applyNexusOpenedIfAny(mctx)) return true;
     return applyComboOutcomeIfAny(res, source);
   };
 
@@ -403,6 +529,13 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
     const drawEv = drawNextMinorRoutingMajors(mctx, 'event', source, resumeContext);
     syncFromMajorBoardCtx(mctx);
     if (applyComboOutcomeIfAny(drawEv.outcome, source)) {
+      return true;
+    }
+    if (applyNexusOpenedIfAny(mctx)) {
+      return true;
+    }
+    if (drawEv.pendingChainLock) {
+      enterMajorChainLock(source, resumeContext, phase);
       return true;
     }
     if (drawEv.pendingContention) {
@@ -463,6 +596,13 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
       syncFromMajorBoardCtx(mctx);
       if (arrival.status === 'game_over') {
         return applyComboOutcomeIfAny(arrival.outcome, source);
+      }
+      if (applyNexusOpenedIfAny(mctx)) {
+        return true;
+      }
+      if (arrival.status === 'awaiting_chain_lock') {
+        enterMajorChainLock(source, resumeContext, phase);
+        return true;
       }
       if (arrival.status === 'awaiting_choice' && arrival.pendingContention) {
         pendingMajorContention = arrival.pendingContention;
@@ -700,6 +840,18 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
     if (applyComboOutcomeIfAny(drawCtr.outcome, sourceName)) {
       return true;
     }
+    if (applyNexusOpenedIfAny(mctx)) {
+      return true;
+    }
+    if (drawCtr.pendingChainLock) {
+      enterMajorChainLock(
+        sourceName,
+        deferReadingForPreElemental ? 'populate_center_pre_elemental' : 'populate_center_reading',
+        phase,
+        { deferReadingForPreElemental }
+      );
+      return true;
+    }
     if (drawCtr.pendingContention) {
       pendingMajorContention = drawCtr.pendingContention;
       phase = 'AWAITING_MAJOR_CONTENTION';
@@ -846,6 +998,13 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
       if (applyComboOutcomeIfAny(drawEv.outcome, `${source}-refill-event`)) {
         return true;
       }
+      if (applyNexusOpenedIfAny(mctx)) {
+        return true;
+      }
+      if (drawEv.pendingChainLock) {
+        enterMajorChainLock(`${source}-refill-event`, 'post_encounter_refill', phase);
+        return true;
+      }
       if (drawEv.pendingContention) {
         pendingMajorContention = drawEv.pendingContention;
         phase = 'AWAITING_MAJOR_CONTENTION';
@@ -932,6 +1091,13 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
         if (applyComboOutcomeIfAny(drawCtr.outcome, `${source}-refill-center`)) {
           return true;
         }
+        if (applyNexusOpenedIfAny(mctx)) {
+          return true;
+        }
+        if (drawCtr.pendingChainLock) {
+          enterMajorChainLock(`${source}-refill-center`, 'post_encounter_refill', phase);
+          return true;
+        }
         if (drawCtr.pendingContention) {
           pendingMajorContention = drawCtr.pendingContention;
           phase = 'AWAITING_MAJOR_CONTENTION';
@@ -997,6 +1163,13 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
         syncFromMajorBoardCtx(mctx);
         if (arrival.status === 'game_over') {
           return applyComboOutcomeIfAny(arrival.outcome, `${source}-refill-parallel`);
+        }
+        if (applyNexusOpenedIfAny(mctx)) {
+          return true;
+        }
+        if (arrival.status === 'awaiting_chain_lock') {
+          enterMajorChainLock(`${source}-refill-parallel`, 'post_encounter_refill', phase);
+          return true;
         }
         if (arrival.status === 'awaiting_choice' && arrival.pendingContention) {
           pendingMajorContention = arrival.pendingContention;
@@ -1205,6 +1378,11 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
         );
         syncFromMajorBoardCtx(mctx);
         if (applyComboOutcomeIfAny(drawRep.outcome, `${sourceName}-bypass-center`)) return;
+        if (applyNexusOpenedIfAny(mctx)) return;
+        if (drawRep.pendingChainLock) {
+          enterMajorChainLock(`${sourceName}-bypass-center`, 'discard_replacement', phase);
+          return;
+        }
         if (drawRep.pendingContention) {
           pendingMajorContention = drawRep.pendingContention;
           phase = 'AWAITING_MAJOR_CONTENTION';
@@ -1335,6 +1513,13 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
         );
         syncFromMajorBoardCtx(mctx);
         if (applyComboOutcomeIfAny(drawEv.outcome, `${sourceName}-event-replacement`)) {
+          return;
+        }
+        if (applyNexusOpenedIfAny(mctx)) {
+          return;
+        }
+        if (drawEv.pendingChainLock) {
+          enterMajorChainLock(`${sourceName}-event-replacement`, 'revealed_event_replacement', phase);
           return;
         }
         if (drawEv.pendingContention) {
@@ -1899,6 +2084,13 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
           );
           syncFromMajorBoardCtx(mctx);
           if (applyComboOutcomeIfAny(drawRep.outcome, 'DiscardCenter-replacement')) {
+            break;
+          }
+          if (applyNexusOpenedIfAny(mctx)) {
+            break;
+          }
+          if (drawRep.pendingChainLock) {
+            enterMajorChainLock('DiscardCenter-replacement', 'discard_replacement', phase);
             break;
           }
           if (drawRep.pendingContention) {
@@ -2577,7 +2769,13 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
         return fail(state, command, res.error);
       }
       syncFromElementalContext(ctx);
-      if (!runComboCheck('UseElementalEffect')) {
+      if (
+        !runComboCheck('UseElementalEffect', {
+          returnPhase: state.phase,
+          prevEventId,
+          prevCenterId
+        })
+      ) {
         // Invariant guard if Death/Rebirth resurfaced a Major onto an already-full Parallel without forming an Eclipse
         while (boardParallel.length > state.ruleset.boardOccupancyLimits.parallel) {
           const overflowId = boardParallel.pop()!;
@@ -2590,6 +2788,8 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
           reconcilePostTargetSelectionMutation('UseElementalEffect');
         } else if (state.phase === 'AWAITING_READING_DECISION') {
           reconcilePostReadingDecisionMutation('UseElementalEffect', prevCenterId);
+        } else if (state.phase === 'AWAITING_MAJOR_CHAIN_LOCK') {
+          phase = 'AWAITING_MAJOR_CHAIN_LOCK';
         } else if (state.ruleset.elementalTiming === 'before_reading') {
           const currentActive = players[state.activePlayerIndex]!;
           const canContinuePrep = hasAnyLegalElementalAction({
@@ -2620,9 +2820,17 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
         return fail(state, command, res.error);
       }
       syncFromElementalContext(ctx);
-      if (!runComboCheck('UseReaderBonus')) {
+      if (
+        !runComboCheck('UseReaderBonus', {
+          returnPhase: state.phase,
+          prevEventId,
+          prevCenterId
+        })
+      ) {
         if (state.phase === 'AWAITING_EVENT_RESOLUTION') {
           reconcilePostRevealedBoardMutation('UseReaderBonus', prevEventId, prevCenterId);
+        } else if (state.phase === 'AWAITING_MAJOR_CHAIN_LOCK') {
+          phase = 'AWAITING_MAJOR_CHAIN_LOCK';
         } else if (state.phase === 'AWAITING_ELEMENTAL_ACTION') {
           if (state.ruleset.elementalTiming === 'before_reading') {
             const currentActive = players[state.activePlayerIndex]!;
@@ -2786,7 +2994,14 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
           ? explicitDays
           : requestedBoardSlots.length > 0
             ? 0
-            : Math.min(strength, days.length);
+            : Math.min(earthMods.daysAccessTopOnly ? 1 : strength, days.length);
+
+      if (earthMods.daysAccessTopOnly && effectiveDaysCount > 1) {
+        return fail(state, command, {
+          code: 'INVALID_TARGET_SELECTION',
+          message: 'Garden Gates (MOON-MAJ-05) restricts Deck of Days access to the top card only.'
+        });
+      }
 
       if (effectiveDaysCount < 0 || !Number.isInteger(effectiveDaysCount)) {
         return fail(state, command, {
@@ -3018,32 +3233,45 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
         const newBoardIds = newOrder.slice(0, boardSlots.length);
         const newDaysTop = newOrder.slice(boardSlots.length);
 
-        // R2-Center-Court-Guard (RD-07): A Classic Court may only be placed into Center via Earth
-        // if doing so immediately completes an Eclipse or Triangulation (prevents solo unclaimable Court stalling Reading).
+        // R2-Center-Court-Guard (RD-07): A Major may only be placed into Center via Earth
+        // if doing so immediately completes an Eclipse or Triangulation (prevents solo unclaimable Major stalling Reading).
         const centerSlotIdx = boardSlots.indexOf('center');
         if (centerSlotIdx >= 0 && isMajorCard(state.cards[newBoardIds[centerSlotIdx]!])) {
           let simEv = boardEvent[0];
           let simCtr = boardCenter[0];
-          let simPar = boardParallel[0];
+          const simPar = [...boardParallel];
           boardSlots.forEach((slot, idx) => {
             if (slot === 'event') simEv = newBoardIds[idx]!;
             else if (slot === 'center') simCtr = newBoardIds[idx]!;
-            else simPar = newBoardIds[idx]!;
+            else if (simPar.length > 0) simPar[0] = newBoardIds[idx]!;
+            else simPar.push(newBoardIds[idx]!);
           });
-          const simCards = [simEv, simCtr, simPar]
-            .map((id) => (id ? state.cards[id] : undefined))
-            .filter((c): c is Card => Boolean(c));
+          const simEvCard = simEv ? state.cards[simEv] : undefined;
+          const simCtrCard = simCtr ? state.cards[simCtr] : undefined;
+          const simParMajors = simPar
+            .map((id) => state.cards[id])
+            .filter((c): c is Card => isMajorCard(c));
+          const allSimMajors: Card[] = [
+            ...simParMajors,
+            ...(isMajorCard(simEvCard) ? [simEvCard!] : []),
+            ...(isMajorCard(simCtrCard) ? [simCtrCard!] : [])
+          ];
+          const formsTriThreeSlots =
+            isMajorCard(simEvCard) && isMajorCard(simCtrCard) && simParMajors.length >= 1;
+          const formsTriTwoSlot =
+            state.ruleset.twoSlotTriangulationMode === 'parallel_plus_board' &&
+            simParMajors.length >= 2 &&
+            (isMajorCard(simEvCard) || isMajorCard(simCtrCard));
           const formsTriangulation =
-            state.ruleset.features.triangulation &&
-            simCards.length === 3 &&
-            simCards.every((c) => isMajorCard(c));
+            state.ruleset.features.triangulation && (formsTriThreeSlots || formsTriTwoSlot);
           let formsEclipse = false;
           if (state.ruleset.features.eclipse) {
-            for (let i = 0; i < simCards.length; i++) {
-              for (let j = i + 1; j < simCards.length; j++) {
-                const a = simCards[i]!;
-                const b = simCards[j]!;
-                if (areEclipsePair(a, b)) {
+            const pairingPolicy = state.ruleset.majorEclipsePairingPolicy ?? 'paired_number';
+            for (let i = 0; i < allSimMajors.length; i++) {
+              for (let j = i + 1; j < allSimMajors.length; j++) {
+                const a = allSimMajors[i]!;
+                const b = allSimMajors[j]!;
+                if (areEclipsePair(a, b, pairingPolicy)) {
                   formsEclipse = true;
                 }
               }
@@ -3140,7 +3368,13 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
       }
 
       pendingEarthReorder = null;
-      if (!runComboCheck('CommitEarthReorder')) {
+      if (
+        !runComboCheck('CommitEarthReorder', {
+          returnPhase,
+          prevEventId,
+          prevCenterId
+        })
+      ) {
         if (returnPhase === 'AWAITING_EVENT_RESOLUTION') {
           reconcilePostRevealedBoardMutation('CommitEarthReorder', prevEventId, prevCenterId);
         } else if (returnPhase === 'AWAITING_TARGET_SELECTION') {
@@ -3483,50 +3717,168 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
       break;
     }
 
+    case 'LockMajorChain':
     case 'ChooseMajorExit': {
-      if (state.phase !== 'AWAITING_MAJOR_CONTENTION' || !pendingMajorContention) {
-        return fail(state, command, {
-          code: 'INVALID_PHASE',
-          message: 'No active Major contention choice to resolve.'
-        });
-      }
-      const pending = pendingMajorContention;
-      const legalChoices = [
-        ...(pending.incumbentCardIds ?? [pending.incumbentCardId]),
-        pending.arrivingCardId
-      ];
-      if (!legalChoices.includes(command.cardId)) {
-        return fail(state, command, {
-          code: 'INVALID_MAJOR_CONTENTION_CHOICE',
-          message: `Choose one of ${legalChoices.join(', ')} to exit to the Veil.`
-        });
-      }
+      let resumeContext: MajorContentionResumeContext | 'return_to_phase';
+      let returnPhase: GamePhase | undefined;
+      let prevEventId: string | null | undefined;
+      let prevCenterId: string | null | undefined;
+      let deferReadingForPreElemental: boolean | undefined;
+      let resumeSource = command.type;
 
-      const mctx = makeMajorBoardCtx();
-      const contentionWin = resolveRank7MajorChoice(mctx, pending, command.cardId);
-      syncFromMajorBoardCtx(mctx);
-      pendingMajorContention = null;
+      if (command.type === 'LockMajorChain') {
+        if (state.phase !== 'AWAITING_MAJOR_CHAIN_LOCK' || !pendingMajorChainLock) {
+          return fail(state, command, {
+            code: 'INVALID_PHASE',
+            message: 'No staged Major chain waiting to lock.'
+          });
+        }
+        const locked = pendingMajorChainLock;
+        resumeContext = locked.resumeContext;
+        returnPhase = locked.returnPhase;
+        prevEventId = locked.prevEventId;
+        prevCenterId = locked.prevCenterId;
+        deferReadingForPreElemental = locked.deferReadingForPreElemental;
+        pendingMajorChainLock = null;
 
-      if (applyComboOutcomeIfAny(contentionWin, 'ChooseMajorExit')) {
-        break;
+        const stagedIds = [
+          ...boardParallel,
+          ...boardEvent,
+          ...boardCenter
+        ].filter((id) => isMajorCard(state.cards[id]));
+        newEvents.push(
+          makeEvent(nextSeq(), turn, round, phase, state.ruleset.version, {
+            actor: activePlayer.id,
+            type: 'MajorChainLocked',
+            affectedCardIds: stagedIds,
+            source: 'LockMajorChain',
+            reason: 'major-chain-locked',
+            visibility: 'public',
+            summary: `${activePlayer.name} locked the Major Chain (${stagedIds.map((id) => state.cards[id]!.shortLabel).join(' · ') || 'none'}) — checking Triangulation first, then Eclipse and Parallel capacity.`,
+            payload: { stagedMajorIds: stagedIds }
+          })
+        );
+
+        // 1. Evaluate Triangulation FIRST, then Hybrid Eclipse SECOND
+        const mctx = makeMajorBoardCtx();
+        const lockOutcome = evaluateCombos(mctx, { triangulationFirst: true });
+        syncFromMajorBoardCtx(mctx);
+        if (applyNexusOpenedIfAny(mctx)) {
+          break;
+        }
+        if (applyComboOutcomeIfAny(lockOutcome, 'LockMajorChain')) {
+          break;
+        }
+
+        // 2. Resolve any remaining Parallel capacity overflow (Rank 7-9 pause OR FIFO/LIFO)
+        const overflowCtx = makeMajorBoardCtx();
+        const overflowRes = resolveParallelOverflowAfterLock(
+          overflowCtx,
+          'LockMajorChain',
+          resumeContext === 'return_to_phase' ? 'post_encounter_refill' : resumeContext,
+          {
+            returnPhase: resumeContext === 'return_to_phase' ? returnPhase : undefined,
+            prevEventId,
+            prevCenterId,
+            deferReadingForPreElemental
+          }
+        );
+        syncFromMajorBoardCtx(overflowCtx);
+        if (overflowRes.status === 'awaiting_choice' && overflowRes.pendingContention) {
+          pendingMajorContention = overflowRes.pendingContention;
+          phase = 'AWAITING_MAJOR_CONTENTION';
+          break;
+        }
+      } else {
+        if (state.phase !== 'AWAITING_MAJOR_CONTENTION' || !pendingMajorContention) {
+          return fail(state, command, {
+            code: 'INVALID_PHASE',
+            message: 'No active Major contention choice to resolve.'
+          });
+        }
+        const pending = pendingMajorContention;
+        const legalChoices = [
+          ...(pending.incumbentCardIds ?? [pending.incumbentCardId]),
+          pending.arrivingCardId
+        ];
+        if (!legalChoices.includes(command.cardId)) {
+          return fail(state, command, {
+            code: 'INVALID_MAJOR_CONTENTION_CHOICE',
+            message: `Choose one of ${legalChoices.join(', ')} to exit to the Veil.`
+          });
+        }
+
+        const mctx = makeMajorBoardCtx();
+        const contentionWin = resolveRank7MajorChoice(mctx, pending, command.cardId);
+        syncFromMajorBoardCtx(mctx);
+        pendingMajorContention = null;
+
+        if (applyNexusOpenedIfAny(mctx)) {
+          break;
+        }
+        if (applyComboOutcomeIfAny(contentionWin, 'ChooseMajorExit')) {
+          break;
+        }
+
+        resumeContext = pending.returnPhase ? 'return_to_phase' : pending.resumeContext;
+        returnPhase = pending.returnPhase;
+        prevEventId = pending.prevEventId;
+        prevCenterId = pending.prevCenterId;
+        deferReadingForPreElemental = pending.deferReadingForPreElemental;
       }
 
       const preReadingElementalRequested =
         state.ruleset.features.elementalEffects &&
         state.ruleset.elementalTiming === 'before_reading';
 
-      // Resume the interrupted Board draw / encounter step seamlessly!
-      if (pending.resumeContext === 'post_encounter_refill') {
-        if (!refillVacatedBoardSlots('ChooseMajorExit')) {
+      // Resume the interrupted phase or Board draw / encounter step seamlessly!
+      if (resumeContext === 'return_to_phase' && returnPhase) {
+        if (returnPhase === 'AWAITING_EVENT_RESOLUTION') {
+          reconcilePostRevealedBoardMutation(
+            resumeSource,
+            prevEventId ?? null,
+            prevCenterId ?? null
+          );
+        } else if (returnPhase === 'AWAITING_TARGET_SELECTION') {
+          reconcilePostTargetSelectionMutation(resumeSource);
+        } else if (returnPhase === 'AWAITING_READING_DECISION') {
+          reconcilePostReadingDecisionMutation(resumeSource, prevCenterId ?? null);
+        } else if (returnPhase === 'AWAITING_ELEMENTAL_ACTION') {
+          if (state.ruleset.elementalTiming === 'before_reading') {
+            const currentActive = players[state.activePlayerIndex]!;
+            const canContinuePrep = hasAnyLegalElementalAction({
+              player: currentActive,
+              cards: state.cards,
+              turn,
+              ruleset: state.ruleset,
+              daysCount: days.length,
+              veilCount: veil.length,
+              boardOccupiedCount: boardEvent.length + boardCenter.length + boardParallel.length
+            });
+            if (!canContinuePrep) {
+              enterReadingOrAbandonedPhase(resumeSource);
+            } else {
+              phase = 'AWAITING_ELEMENTAL_ACTION';
+            }
+          } else {
+            phase = resolvePostEncounterPhase();
+          }
+        } else if (returnPhase === 'AWAITING_ABANDONED_CHOICE' && boardCenter.length === 0) {
+          enterReadingOrAbandonedPhase(resumeSource);
+        } else {
+          phase = returnPhase;
+        }
+      } else if (resumeContext === 'post_encounter_refill') {
+        if (!refillVacatedBoardSlots(resumeSource)) {
           phase = pendingReaderEventReward
             ? 'AWAITING_READER_EVENT_REWARD'
             : resolvePostEncounterPhase();
         }
-      } else if (pending.resumeContext === 'revealed_event_replacement') {
-        reconcilePostRevealedBoardMutation('ChooseMajorExit', null, boardCenter[0] ?? null);
-      } else if (pending.resumeContext === 'reading_decision_refill') {
-        reconcilePostReadingDecisionMutation('ChooseMajorExit', boardCenter[0] ?? null);
-      } else if (pending.resumeContext === 'discard_replacement') {
+      } else if (resumeContext === 'revealed_event_replacement') {
+        reconcilePostRevealedBoardMutation(resumeSource, null, boardCenter[0] ?? null);
+      } else if (resumeContext === 'reading_decision_refill') {
+        reconcilePostReadingDecisionMutation(resumeSource, boardCenter[0] ?? null);
+      } else if (resumeContext === 'discard_replacement') {
         let replacementId: string | null = null;
         if (days.length > 0) {
           const m2 = makeMajorBoardCtx();
@@ -3537,7 +3889,12 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
             'discard_replacement'
           );
           syncFromMajorBoardCtx(m2);
+          if (applyNexusOpenedIfAny(m2)) break;
           if (applyComboOutcomeIfAny(drawRep.outcome, 'DiscardCenter-replacement')) break;
+          if (drawRep.pendingChainLock) {
+            enterMajorChainLock('DiscardCenter-replacement', 'discard_replacement', phase);
+            break;
+          }
           if (drawRep.pendingContention) {
             pendingMajorContention = drawRep.pendingContention;
             phase = 'AWAITING_MAJOR_CONTENTION';
@@ -3618,16 +3975,17 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
             }
           } else if (boardCenter.length === 0 && days.length > 0) {
             const canPrep =
-              preReadingElementalRequested &&
-              hasAnyLegalElementalAction({
-                player: players[activePlayerIndex]!,
-                cards: state.cards,
-                turn,
-                ruleset: state.ruleset,
-                daysCount: days.length,
-                veilCount: veil.length,
-                boardOccupiedCount: boardEvent.length + boardParallel.length + 1
-              });
+              deferReadingForPreElemental ??
+              (preReadingElementalRequested &&
+                hasAnyLegalElementalAction({
+                  player: players[activePlayerIndex]!,
+                  cards: state.cards,
+                  turn,
+                  ruleset: state.ruleset,
+                  daysCount: days.length,
+                  veilCount: veil.length,
+                  boardOccupiedCount: boardEvent.length + boardParallel.length + 1
+                }));
             if (!dealFreshConcealedCenterForReading('turn-refill', canPrep)) {
               populateParallelSlotFromDays('turn-refill');
             }
@@ -3791,7 +4149,8 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
           }
           if (
             (phase as GamePhase) !== 'GAME_OVER' &&
-            (phase as GamePhase) !== 'AWAITING_MAJOR_CONTENTION'
+            (phase as GamePhase) !== 'AWAITING_MAJOR_CONTENTION' &&
+            (phase as GamePhase) !== 'AWAITING_MAJOR_CHAIN_LOCK'
           ) {
             phase = 'AWAITING_HAND_DISCARD';
           }
@@ -4017,6 +4376,8 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
     veil,
     reserve,
     catalystTriggered,
+    nexusCycleCount,
+    nexusOpenerPlayerId,
     board: {
       event: boardEvent,
       center: boardCenter,
@@ -4030,6 +4391,7 @@ export function dispatch(state: GameState, command: Command): DispatchResult {
     currentReading,
     readingHistory,
     pendingEarthReorder,
+    pendingMajorChainLock,
     pendingMajorContention,
     pendingReaderEventReward,
     deferredReaderEventReward,

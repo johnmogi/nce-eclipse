@@ -179,7 +179,7 @@ function buildElementalPayloadForAgent(
   }
 
   // Earth
-  if (strength >= 2 && state.days.length >= 2) {
+  if (!majorMods.daysAccessTopOnly && strength >= 2 && state.days.length >= 2) {
     const count = Math.min(strength, state.days.length);
     const indexOrder = count === 3 ? [1, 2, 0] : [1, 0];
     return { targetZone: 'days', indexOrder };
@@ -287,15 +287,17 @@ export function chooseNextCommand(state: GameState, policy: AgentPolicyId): Comm
     const actorId =
       state.phase === 'AWAITING_READING' && state.currentReading
         ? state.currentReading.readerId
-        : state.phase === 'AWAITING_MAJOR_CONTENTION' && state.pendingMajorContention
-          ? state.pendingMajorContention.playerId
-          : state.phase === 'AWAITING_READER_EVENT_REWARD' && state.pendingReaderEventReward
-            ? state.pendingReaderEventReward.readerId
-            : state.phase === 'AWAITING_MARKET' && state.market?.activeOffer
-              ? state.market.activeOffer.targetPlayerId
-              : state.phase === 'AWAITING_EARTH_REORDER' && state.pendingEarthReorder
-                ? state.pendingEarthReorder.playerId
-                : state.activePlayerId;
+        : state.phase === 'AWAITING_MAJOR_CHAIN_LOCK' && state.pendingMajorChainLock
+          ? state.pendingMajorChainLock.playerId
+          : state.phase === 'AWAITING_MAJOR_CONTENTION' && state.pendingMajorContention
+            ? state.pendingMajorContention.playerId
+            : state.phase === 'AWAITING_READER_EVENT_REWARD' && state.pendingReaderEventReward
+              ? state.pendingReaderEventReward.readerId
+              : state.phase === 'AWAITING_MARKET' && state.market?.activeOffer
+                ? state.market.activeOffer.targetPlayerId
+                : state.phase === 'AWAITING_EARTH_REORDER' && state.pendingEarthReorder
+                  ? state.pendingEarthReorder.playerId
+                  : state.activePlayerId;
     const maskedView = projectView(state, { role: 'player', playerId: actorId });
     return chooseStrategicTacticianCommand(maskedView, actorId);
   }
@@ -368,6 +370,10 @@ export function chooseNextCommand(state: GameState, policy: AgentPolicyId): Comm
     return advice === 'good'
       ? { type: 'PursueCenter', playerId }
       : { type: 'DiscardCenter', playerId };
+  }
+
+  if (state.phase === 'AWAITING_MAJOR_CHAIN_LOCK' && state.pendingMajorChainLock) {
+    return { type: 'LockMajorChain', playerId: state.pendingMajorChainLock.playerId };
   }
 
   if (state.phase === 'AWAITING_MAJOR_CONTENTION' && state.pendingMajorContention) {

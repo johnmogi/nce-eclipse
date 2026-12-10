@@ -228,7 +228,7 @@ function buildFairElementalPayload(
       return { targetZone: 'board', targetBoardSlots: ['center'] };
     }
     if (view.daysCount >= 4) {
-      const cap = view.zoneAccess.veilAccessTopOnly ? 1 : strength;
+      const cap = view.zoneAccess.daysAccessTopOnly || view.zoneAccess.veilAccessTopOnly ? 1 : strength;
       const count = Math.min(cap, view.daysCount - 2);
       if (count >= 1) return { targetZone: 'days', daysCount: count };
     }
@@ -240,13 +240,14 @@ function buildFairElementalPayload(
       return { targetZone: 'board', targetBoardSlots: ['center'] };
     }
     if (view.daysCount >= 2) {
-      return { targetZone: 'days', daysCount: Math.min(strength, view.daysCount) };
+      const cap = view.zoneAccess.daysAccessTopOnly ? 1 : strength;
+      return { targetZone: 'days', daysCount: Math.min(cap, view.daysCount) };
     }
     return null;
   }
 
   // Earth: strictly blind structural reorder using ONLY daysCount (never reads hidden daysCards!)
-  if (strength >= 2 && view.daysCount >= 2) {
+  if (!view.zoneAccess.daysAccessTopOnly && strength >= 2 && view.daysCount >= 2) {
     const count = Math.min(strength, view.daysCount);
     return { targetZone: 'days', indexOrder: count === 3 ? [1, 2, 0] : [1, 0] };
   }
@@ -408,7 +409,8 @@ export function chooseFairBotCommand(
       let s = (c.courtBonus ?? 1) * 2;
       if (c.element === bot.lineage.element) s += 8;
       // Prefer keeping a Court whose opposite-color match is NOT already buried in the Veil
-      const matchInVeil = view.veil.some((v) => areEclipsePair(v, c));
+      const pairingPolicy = view.ruleset.majorEclipsePairingPolicy ?? 'paired_number';
+      const matchInVeil = view.veil.some((v) => areEclipsePair(v, c, pairingPolicy));
       if (!matchInVeil) s += 3;
       return s;
     };
@@ -773,6 +775,10 @@ export function chooseFairBotCommand(
     return { type: 'CommitEarthReorder', playerId: botPlayerId, moveTopToBottom: true };
   }
 
+  if (view.phase === 'AWAITING_MAJOR_CHAIN_LOCK' && view.pendingMajorChainLock) {
+    return { type: 'LockMajorChain', playerId: botPlayerId };
+  }
+
   if (view.phase === 'READY_TO_END_TURN') {
     return { type: 'EndTurn', playerId: botPlayerId };
   }
@@ -796,6 +802,12 @@ export function getAutomatedActorId(
 
   if (config.mode === 'hotseat') {
     return null;
+  }
+
+  if (state.phase === 'AWAITING_MAJOR_CHAIN_LOCK' && state.pendingMajorChainLock) {
+    const locker = state.pendingMajorChainLock.playerId;
+    if (config.mode === 'auto-sim') return locker;
+    return locker !== config.humanPlayerId ? locker : null;
   }
 
   if (state.phase === 'AWAITING_MAJOR_CONTENTION' && state.pendingMajorContention) {

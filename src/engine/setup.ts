@@ -44,7 +44,9 @@ export function createGame(
 
   const catalog = buildCardCatalog(ruleset);
   const allCardIds = Object.keys(catalog).sort();
-  let rngState = seedToUint32(`${ruleset.id}:${ruleset.version}:${seed}`);
+  let rngState = options.openingSeedKey
+    ? seedToUint32(options.openingSeedKey)
+    : seedToUint32(`${ruleset.id}:${ruleset.version}:${seed}`);
 
   let chosenElements: Element[];
   if (options.startingElements) {
@@ -321,7 +323,8 @@ export function createGame(
     let firstEventId: string | null = null;
     if (isFixtureOverride) {
       const drawEv = drawNextMinorRoutingMajors(majorBoardCtx, 'event', 'turn-setup', 'populate_event', {
-        allowContentionPause: false
+        allowContentionPause: false,
+        allowChainLockDefer: false
       });
       comboOutcome = drawEv.outcome;
       firstEventId = drawEv.minorCardId;
@@ -370,7 +373,7 @@ export function createGame(
         'center',
         'turn-setup',
         'populate_center_reading',
-        { allowContentionPause: false }
+        { allowContentionPause: false, allowChainLockDefer: false }
       );
       comboOutcome = drawCtr.outcome;
       firstCenterId = drawCtr.minorCardId;
@@ -443,7 +446,8 @@ export function createGame(
     const rightCard = catalog[rightId]!;
     if (ruleset.features.majors && isMajorCard(rightCard)) {
       const arr = resolveMajorArrival(majorBoardCtx, rightId, 'turn-setup', 'populate_parallel', {
-        allowContentionPause: false
+        allowContentionPause: false,
+        allowChainLockDefer: false
       });
       comboOutcome = arr.outcome;
     } else {
@@ -593,6 +597,7 @@ export function createGame(
     currentReading,
     readingHistory: [],
     pendingEarthReorder: null,
+    pendingMajorChainLock: null,
     pendingMajorContention: null,
     pendingReaderEventReward: null,
     deferredReaderEventReward: null,
@@ -602,6 +607,8 @@ export function createGame(
     activeEffects: [],
     connections: [],
     entropy: { active: false, cycleIndex: 0 },
+    nexusCycleCount: 0,
+    nexusOpenerPlayerId: null,
     status: outcome ? 'completed' : 'playing',
     outcome,
     commandHistory: [],

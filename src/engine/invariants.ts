@@ -110,7 +110,12 @@ export function checkInvariants(state: GameState): InvariantReport {
   if (state.board.center.length > limits.center) {
     violations.push(`board.center exceeds occupancy limit (${state.board.center.length} > ${limits.center})`);
   }
-  if (state.board.parallel.length > limits.parallel) {
+  const allowStagedParallelOverflow =
+    state.phase === 'AWAITING_MAJOR_CHAIN_LOCK' ||
+    (state.phase === 'AWAITING_EARTH_REORDER' &&
+      state.pendingEarthReorder?.returnPhase === 'AWAITING_MAJOR_CHAIN_LOCK') ||
+    (state.phase === 'GAME_OVER' && Boolean(state.ruleset.deferMajorResolutionUntilLock));
+  if (!allowStagedParallelOverflow && state.board.parallel.length > limits.parallel) {
     violations.push(
       `board.parallel exceeds occupancy limit (${state.board.parallel.length} > ${limits.parallel})`
     );
@@ -201,6 +206,12 @@ export function checkInvariants(state: GameState): InvariantReport {
       ) {
         violations.push('pendingEarthReorder cards do not match targeted Board/Days slots');
       }
+    }
+  }
+
+  if (state.phase === 'AWAITING_MAJOR_CHAIN_LOCK') {
+    if (!state.pendingMajorChainLock) {
+      violations.push('AWAITING_MAJOR_CHAIN_LOCK requires pendingMajorChainLock state');
     }
   }
 

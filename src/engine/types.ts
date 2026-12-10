@@ -48,7 +48,10 @@ export type ElementalTimingPolicy =
 export type ElementalActionsPerTurnPolicy = 1 | 2 | 3 | 'unlimited';
 export type AbandonedClaimPolicy = 'free_treasure_legacy' | 'free_no_prep';
 export type MajorDeparturePolicy = 'lifo' | 'fifo';
-export type MajorEclipsePairingPolicy = 'paired_number' | 'any_sun_moon_opposite_realm';
+export type MajorEclipsePairingPolicy =
+  | 'paired_number'
+  | 'any_sun_moon_opposite_realm'
+  | 'hybrid_sun_moon';
 export type ParallelActiveRulePolicy = 'latest_only' | 'all_active';
 export type EclipseCardDisposition = 'both_to_veil' | 'keep_one_beside_ace' | 'keep_pair_beside_ace';
 export type StartingAceSelectionPolicy = 'fixed' | 'random_distinct' | 'random_opposite_color';
@@ -95,6 +98,7 @@ export type GamePhase =
   | 'AWAITING_HAND_DISCARD'
   | 'AWAITING_ELEMENTAL_ACTION'
   | 'AWAITING_EARTH_REORDER'
+  | 'AWAITING_MAJOR_CHAIN_LOCK'
   | 'AWAITING_MAJOR_CONTENTION'
   | 'AWAITING_MARKET'
   | 'READY_TO_END_TURN'
@@ -188,9 +192,11 @@ export interface Ruleset {
   readonly eclipseVictoryCount: number | 'players-plus-one';
   readonly majorContentionEnabled?: boolean; // Classic MVP R2: dedicated Parallel + contention/LIFO + Rank 7-9 choice (no auto-overflow)
   readonly majorDefaultDeparture?: MajorDeparturePolicy; // Default 'lifo' (arriving exits; incumbent stays)
-  readonly majorEclipsePairingPolicy?: MajorEclipsePairingPolicy; // Level 2 Sun/Moon pairing rule ('paired_number' | 'any_sun_moon_opposite_realm')
+  readonly majorEclipsePairingPolicy?: MajorEclipsePairingPolicy; // Level 2 Sun/Moon pairing rule ('paired_number' | 'any_sun_moon_opposite_realm' | 'hybrid_sun_moon')
   readonly parallelActiveRulePolicy?: ParallelActiveRulePolicy; // 2-slot Parallel: 'latest_only' (newest awake Major leads; older stays Eclipse/Triangulation Anchor) | 'all_active'
   readonly twoSlotTriangulationMode?: 'three_slots_only' | 'parallel_plus_board'; // Opt-in deliberate 2-slot Triangulation rule
+  readonly deferMajorResolutionUntilLock?: boolean; // Track C: stage Major pairs/overflows in AWAITING_MAJOR_CHAIN_LOCK so a 3rd Major can be staged before resolving; Lock checks Triangulation first
+  readonly firstTriangulationOpensNexus?: boolean; // Track C experimental toggle: 1st Triangulation opens the Nexus (cycles Board+Veil -> shuffled Days, preserving hands/lineages/Champions/Eclipses); 2nd Triangulation wins immediately
   readonly autoClaimTreasures?: boolean; // RD-16 Option B: auto-claim zero-decision Treasures (7-9) while keeping Barriers/Trials manual
   readonly immediateBoardRefillOnClaim?: boolean; // Immediately slide/refill vacated Center/Event slots on active player's turn (can trigger Eclipses)
   readonly eclipseCardDisposition?: EclipseCardDisposition; // Default 'both_to_veil' + persistent trophy beside Ace
@@ -328,7 +334,30 @@ export interface PendingMajorContentionState {
   readonly arrivingCardId: string;
   readonly source: string;
   readonly resumeContext: MajorContentionResumeContext;
+  readonly returnPhase?: GamePhase;
+  readonly prevEventId?: string | null;
+  readonly prevCenterId?: string | null;
   readonly deferReadingForPreElemental?: boolean;
+}
+
+export interface PendingMajorChainLockState {
+  readonly playerId: string;
+  readonly source: string;
+  readonly resumeContext: MajorContentionResumeContext | 'return_to_phase';
+  readonly returnPhase: GamePhase;
+  readonly prevEventId?: string | null;
+  readonly prevCenterId?: string | null;
+  readonly deferReadingForPreElemental?: boolean;
+}
+
+export interface ProjectedMajorChainLockView {
+  readonly playerId: string;
+  readonly stagedMajorCards: readonly Card[];
+  readonly hasTriangulationReady: boolean;
+  readonly hasEclipsePairReady: boolean;
+  readonly hasParallelOverflow: boolean;
+  readonly canStageAnotherAction: boolean;
+  readonly summary: string;
 }
 
 export interface ProjectedMajorContentionView {
@@ -480,11 +509,14 @@ export type GameEventType =
   | 'EarthPeekStarted'
   | 'MajorArrived'
   | 'MajorActivated'
+  | 'MajorChainStaged'
+  | 'MajorChainLocked'
   | 'MajorContentionPaused'
   | 'MajorContentionResolved'
   | 'EclipseFormed'
   | 'CatalystTriggered'
   | 'TriangulationCompleted'
+  | 'NexusOpened'
   | 'MarketOpened'
   | 'TradeProposed'
   | 'TradeAccepted'
@@ -629,6 +661,7 @@ export type Command =
   | { readonly type: 'RejectTrade'; readonly playerId: string; readonly offerId: string }
   | { readonly type: 'CloseMarket'; readonly playerId: string }
   | { readonly type: 'ChooseMajorExit'; readonly playerId: string; readonly cardId: string }
+  | { readonly type: 'LockMajorChain'; readonly playerId: string }
   // Reserved R5 future command
   | { readonly type: 'ResolveEntropy'; readonly playerId: string };
 
@@ -699,6 +732,7 @@ export interface GameState {
   readonly currentReading: ReadingRecord | null;
   readonly readingHistory: readonly ReadingRecord[];
   readonly pendingEarthReorder?: PendingEarthReorderState | null;
+  readonly pendingMajorChainLock?: PendingMajorChainLockState | null;
   readonly pendingMajorContention?: PendingMajorContentionState | null;
   readonly pendingReaderEventReward?: PendingReaderEventRewardState | null;
   readonly deferredReaderEventReward?: DeferredReaderEventRewardState | null;
@@ -709,6 +743,8 @@ export interface GameState {
   readonly connections: readonly ConnectionEntry[];
   readonly entropy: EntropyState;
   readonly catalystTriggered?: boolean;
+  readonly nexusCycleCount?: number;
+  readonly nexusOpenerPlayerId?: string | null;
   readonly status: 'playing' | 'completed';
   readonly outcome?: GameOutcome;
   readonly commandHistory: readonly CommandRecord[];
@@ -804,6 +840,7 @@ export interface ZoneAccessState {
   readonly canManipulateDays: boolean;
   readonly canInspectVeil: boolean;
   readonly canResurfaceFromVeil: boolean;
+  readonly daysAccessTopOnly?: boolean;
   readonly veilAccessTopOnly?: boolean;
   readonly disableBoardEarthReorder?: boolean;
 }
@@ -853,6 +890,8 @@ export interface ProjectedGameView {
   readonly reserveCount: number;
   readonly reserveCards: readonly Card[] | null;
   readonly catalystTriggered: boolean;
+  readonly nexusCycleCount: number;
+  readonly nexusOpenerPlayerId: string | null;
   readonly eventRevealed: boolean;
   readonly eventReality: EventReality | null;
   readonly centerRevealed: boolean;
@@ -861,6 +900,7 @@ export interface ProjectedGameView {
   readonly currentReading: ProjectedReadingView | null;
   readonly readingHistory: readonly ReadingRecord[];
   readonly pendingEarthReorder: ProjectedEarthReorderView | null;
+  readonly pendingMajorChainLock: ProjectedMajorChainLockView | null;
   readonly pendingMajorContention: ProjectedMajorContentionView | null;
   readonly pendingReaderEventReward: ProjectedReaderEventRewardView | null;
   readonly market: ProjectedMarketView | null;
@@ -882,6 +922,8 @@ export interface ProjectedGameView {
 export interface CreateGameOptions {
   readonly playerNames?: readonly string[];
   readonly startingElements?: readonly Element[];
+  /** Optional shared opening seed key for paired cross-preset simulations (bypasses ruleset.id/version salting). */
+  readonly openingSeedKey?: string;
   /** Deterministic override for scenario tests: explicit starting hands per player index */
   readonly overrideHands?: readonly (readonly string[])[];
   /** Deterministic override for scenario tests: cards placed at the top of Days (index 0 drawn first) */

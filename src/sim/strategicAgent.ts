@@ -3,6 +3,7 @@ import { isEligibleEvolution } from '../engine/evolution.js';
 import { isMajorCard } from '../engine/majors.js';
 import { evaluateReconciliation, eventCardToReality } from '../engine/reconciliation.js';
 import type {
+  BackGroup,
   BoardTargetSlot,
   Card,
   Command,
@@ -13,6 +14,14 @@ import type {
   ReadingAdvice,
   Ruleset
 } from '../engine/types.js';
+
+export function isMajorBackGroup(backGroup: BackGroup | null | undefined): boolean {
+  return backGroup === 'major' || backGroup === 'sun-major' || backGroup === 'moon-major';
+}
+
+export function isMinorBackGroup(backGroup: BackGroup | null | undefined): boolean {
+  return backGroup === 'minor' || backGroup === 'sun-minor' || backGroup === 'moon-minor';
+}
 
 function getRequiredEclipsesFromRuleset(ruleset: Ruleset): number {
   return ruleset.eclipseVictoryCount === 'players-plus-one'
@@ -187,8 +196,12 @@ function findCheapestLegalSacrifice(
   return null;
 }
 
-function areEclipsePartners(a: Card | undefined, b: Card | undefined): boolean {
-  return areEclipsePair(a, b);
+function areEclipsePartners(
+  a: Card | undefined,
+  b: Card | undefined,
+  ruleset?: Ruleset
+): boolean {
+  return areEclipsePair(a, b, ruleset?.majorEclipsePairingPolicy ?? 'paired_number');
 }
 
 function getVisibleParallelCourts(view: ProjectedGameView): Card[] {
@@ -229,7 +242,7 @@ function getImmediateFutureMajorPositions(view: ProjectedGameView, maxDepth: num
   const limit = Math.min(maxDepth, view.daysBrowserItems.length);
   for (let i = 0; i < limit; i++) {
     const item = view.daysBrowserItems[i];
-    if (item && item.backGroup === 'major') {
+    if (item && isMajorBackGroup(item.backGroup)) {
       positions.push(item.position); // 1-based: 1 = #1 Next Upcoming, 2 = #2 Upcoming
     }
   }
@@ -327,11 +340,14 @@ function chooseEarthTriangulationOrEclipsePeek(
   const eventIsCourt = Boolean(evCard && isMajorCard(evCard));
   const hasEventSlot = view.board.event.length > 0;
   const hasCenterSlot = view.board.center.length > 0;
-  const majorPositions = getImmediateFutureMajorPositions(view, 2);
+  const maxDaysDepth = view.zoneAccess.daysAccessTopOnly ? 1 : 2;
+  const majorPositions = getImmediateFutureMajorPositions(view, maxDaysDepth);
   if (majorPositions.length === 0) return null;
 
   const minMajorPos = majorPositions[0]!; // 1 or 2
   const requiredStrength = 1 + minMajorPos; // 2 if #1 is Major, 3 if #2 is Major
+  const capDays = (rawDays: number): number =>
+    view.zoneAccess.daysAccessTopOnly ? Math.min(1, rawDays) : rawDays;
 
   // 1. WINNING / HIGH-CONVICTION STRIKE: 1-Slot Triangulation Completion (Event Court + Parallel Court + Major -> Center)
   if (
@@ -346,7 +362,7 @@ function chooseEarthTriangulationOrEclipsePeek(
       allowFutureLineage: true
     });
     if (earthPick) {
-      const daysCount = Math.min(earthPick.strength - 1, view.daysCount);
+      const daysCount = capDays(Math.min(earthPick.strength - 1, view.daysCount));
       if (daysCount >= minMajorPos) {
         return {
           type: 'StartEarthPeek',
@@ -373,7 +389,7 @@ function chooseEarthTriangulationOrEclipsePeek(
       allowFutureLineage: true
     });
     if (earthPick) {
-      const daysCount = Math.min(earthPick.strength - 1, view.daysCount);
+      const daysCount = capDays(Math.min(earthPick.strength - 1, view.daysCount));
       if (daysCount >= minMajorPos) {
         return {
           type: 'StartEarthPeek',
@@ -397,7 +413,7 @@ function chooseEarthTriangulationOrEclipsePeek(
       allowFutureLineage: true
     });
     if (earthPick) {
-      const daysCount = Math.min(earthPick.strength - 1, view.daysCount);
+      const daysCount = capDays(Math.min(earthPick.strength - 1, view.daysCount));
       if (daysCount >= minMajorPos) {
         return {
           type: 'StartEarthPeek',
@@ -421,7 +437,7 @@ function chooseWaterCourtResurface(
 ): Command | null {
   const boardCourts = getVisibleBoardCourts(view);
   const matchingVeilCourts = view.veil.filter(
-    (v) => isMajorCard(v) && boardCourts.some((bc) => areEclipsePartners(v, bc))
+    (v) => isMajorCard(v) && boardCourts.some((bc) => areEclipsePartners(v, bc, view.ruleset))
   );
   const anyVeilCourts = view.veil.filter((v) => isMajorCard(v));
 
@@ -439,7 +455,7 @@ function chooseWaterCourtResurface(
     if (eligible.length === 0) return [];
     const ranked = [...eligible].sort((a, b) => {
       const score = (c: Card): number => {
-        if (isMajorCard(c) && boardCourts.some((bc) => areEclipsePartners(c, bc))) {
+        if (isMajorCard(c) && boardCourts.some((bc) => areEclipsePartners(c, bc, view.ruleset))) {
           return 100 + (c.courtBonus ?? 1);
         }
         if (evolvesImmediately(me, c, view.ruleset)) return 60 + c.vp;
@@ -533,7 +549,7 @@ function chooseEarthReorderCommit(
       // Opponent will draw this next turn! Bury it if it's a Court that eclipses for opponent or evolves opponent
       const dangerousCourt =
         isMajorCard(topCard) &&
-        (boardCourts.some((bc) => areEclipsePartners(topCard, bc)) ||
+        (boardCourts.some((bc) => areEclipsePartners(topCard, bc, view.ruleset)) ||
           (opponent && opponent.eclipseCount >= requiredEclipses - 1));
       const helpsOpponent = opponent ? isCardHelpful(opponent, topCard, view.ruleset) : false;
       if (dangerousCourt || helpsOpponent) {
@@ -545,7 +561,7 @@ function chooseEarthReorderCommit(
     // Before our own encounter/redraw: keep matching Court or helpful card on top; bury junk/bad obstacles
     const goodCourt =
       isMajorCard(topCard) &&
-      (boardCourts.length > 0 || boardCourts.some((bc) => areEclipsePartners(topCard, bc)));
+      (boardCourts.length > 0 || boardCourts.some((bc) => areEclipsePartners(topCard, bc, view.ruleset)));
     const goodMinor = isCardHelpful(me, topCard, view.ruleset) || topCard.rank >= 7;
     if (goodCourt || goodMinor) {
       return { type: 'CommitEarthReorder', playerId: actorId, newOrder: [topCard.id] };
@@ -592,19 +608,26 @@ function chooseEarthReorderCommit(
     });
 
     // Enforce exact engine Center-Court guard (RD-07):
-    // Placing a Classic Court into Center via Earth is ONLY legal if [simEv, simCtr, simPar[0]] forms an Eclipse or 3-slot Triangulation.
+    // Placing a Major into Center via Earth is ONLY legal if Board Majors form an Eclipse or Triangulation.
+    const simParMajors = simPar.filter((c): c is Card => isMajorCard(c));
+    const allBoardMajors: Card[] = [
+      ...simParMajors,
+      ...(isMajorCard(simEv) ? [simEv!] : []),
+      ...(isMajorCard(simCtr) ? [simCtr!] : [])
+    ];
     const centerSlotIdx = boardSlots.indexOf('center');
     if (centerSlotIdx >= 0 && isMajorCard(newBoardCards[centerSlotIdx])) {
-      const guardCards = [simEv, simCtr, simPar[0]].filter((c): c is Card => Boolean(c));
-      const guardTri =
-        view.ruleset.features.triangulation &&
-        guardCards.length === 3 &&
-        guardCards.every((c) => isMajorCard(c));
+      const guardTriThree = isMajorCard(simEv) && isMajorCard(simCtr) && simParMajors.length >= 1;
+      const guardTriTwo =
+        view.ruleset.twoSlotTriangulationMode === 'parallel_plus_board' &&
+        simParMajors.length >= 2 &&
+        (isMajorCard(simEv) || isMajorCard(simCtr));
+      const guardTri = view.ruleset.features.triangulation && (guardTriThree || guardTriTwo);
       let guardEclipse = false;
       if (view.ruleset.features.eclipse) {
-        for (let i = 0; i < guardCards.length; i++) {
-          for (let j = i + 1; j < guardCards.length; j++) {
-            if (areEclipsePartners(guardCards[i], guardCards[j])) {
+        for (let i = 0; i < allBoardMajors.length; i++) {
+          for (let j = i + 1; j < allBoardMajors.length; j++) {
+            if (areEclipsePartners(allBoardMajors[i], allBoardMajors[j], view.ruleset)) {
               guardEclipse = true;
             }
           }
@@ -615,18 +638,11 @@ function chooseEarthReorderCommit(
       }
     }
 
-    // Simulate exact evaluateCombos() priority: Eclipse FIRST, then Triangulation!
-    const allBoardMajors: Card[] = [
-      ...simPar.filter((c): c is Card => isMajorCard(c)),
-      ...(isMajorCard(simEv) ? [simEv!] : []),
-      ...(isMajorCard(simCtr) ? [simCtr!] : [])
-    ];
-
     let eclipsePair: [Card, Card] | null = null;
     if (view.ruleset.features.eclipse) {
       for (let i = 0; i < allBoardMajors.length && !eclipsePair; i++) {
         for (let j = i + 1; j < allBoardMajors.length; j++) {
-          if (areEclipsePartners(allBoardMajors[i], allBoardMajors[j])) {
+          if (areEclipsePartners(allBoardMajors[i], allBoardMajors[j], view.ruleset)) {
             eclipsePair = [allBoardMajors[i]!, allBoardMajors[j]!];
             break;
           }
@@ -634,25 +650,26 @@ function chooseEarthReorderCommit(
       }
     }
 
+    const triThreeSlots = isMajorCard(simEv) && isMajorCard(simCtr) && simParMajors.length >= 1;
+    const triTwoSlot =
+      view.ruleset.twoSlotTriangulationMode === 'parallel_plus_board' &&
+      simParMajors.length >= 2 &&
+      (isMajorCard(simEv) || isMajorCard(simCtr));
+    const hasTriangulation = view.ruleset.features.triangulation && (triThreeSlots || triTwoSlot);
+
     let score = 0;
 
-    if (eclipsePair) {
+    if (hasTriangulation && (!eclipsePair || view.ruleset.deferMajorResolutionUntilLock)) {
+      score += 16000; // Triangulation!
+    } else if (eclipsePair) {
       const bonusVP = eclipsePair[0].courtBonus ?? 1;
       if (me.eclipseCount + 1 >= requiredEclipses) {
         score += 15000; // Immediate Eclipse Victory!
       } else {
         score += 3500 + bonusVP * 150;
       }
-    } else if (view.ruleset.features.triangulation) {
-      const parMajors = simPar.filter((c): c is Card => isMajorCard(c));
-      const triThreeSlots = isMajorCard(simEv) && isMajorCard(simCtr) && parMajors.length >= 1;
-      const triTwoSlot =
-        view.ruleset.twoSlotTriangulationMode === 'parallel_plus_board' &&
-        parMajors.length >= 2 &&
-        (isMajorCard(simEv) || isMajorCard(simCtr));
-      if (triThreeSlots || triTwoSlot) {
-        score += 14000; // Immediate Triangulation Victory!
-      }
+    } else if (hasTriangulation) {
+      score += 14000;
     }
 
     // Triangulation anchor setup: placing a Major into Event when Parallel already holds >=1 Court
@@ -705,7 +722,7 @@ function chooseEarthReorderCommit(
       const willDrawThisTurn = isRevealedEncounter || isReadingDecision || isTargetSelection;
 
       if (willDrawThisTurn) {
-        if (isMajorCard(nextTop) && remainingBoardMajors.some((m) => areEclipsePartners(nextTop, m))) {
+        if (isMajorCard(nextTop) && remainingBoardMajors.some((m) => areEclipsePartners(nextTop, m, view.ruleset))) {
           score += 650; // Next refill triggers an Eclipse on OUR turn!
         } else if (isMajorCard(nextTop) && remainingBoardMajors.length > 0) {
           score += 220;
@@ -716,7 +733,7 @@ function chooseEarthReorderCommit(
         }
       } else if (opponent) {
         // Opponent draws next: avoid handing opponent an immediate Eclipse or evolution
-        if (isMajorCard(nextTop) && remainingBoardMajors.some((m) => areEclipsePartners(nextTop, m))) {
+        if (isMajorCard(nextTop) && remainingBoardMajors.some((m) => areEclipsePartners(nextTop, m, view.ruleset))) {
           score -= 500;
         }
         if (evolvesImmediately(opponent, nextTop, view.ruleset)) {
@@ -818,7 +835,7 @@ function chooseRevealedBoardIntervention(
   // PRIORITY 4: Revealed-Board Fire — Burn blocking Event (Barriers/Trials) to rescue Center & draw replacement Event!
   //             Also burns blocking Event when #1 Days is Major & Parallel holds a Court (instant Major arrival!).
   if (isObstacle && view.daysCount >= 1) {
-    const majorOnTopWithCourt = view.daysTopBackGroup === 'major' && parallelCourts.length >= 1;
+    const majorOnTopWithCourt = isMajorBackGroup(view.daysTopBackGroup) && parallelCourts.length >= 1;
     const needFireRescue =
       (sac === null && wantCenter) ||
       (sac !== null && (sac.length >= 2 || sacContainsFutureLineage) && wantCenter) ||
@@ -860,7 +877,14 @@ function chooseRevealedBoardIntervention(
   }
 
   // PRIORITY 5: Revealed-Board Earth (Event -> Bottom) — Rescue unaffordable/costly obstacle!
-  if (isObstacle && view.daysCount >= 1 && (sac === null || sacContainsFutureLineage) && wantCenter) {
+  // Respect Garden Gates (MOON-MAJ-05): disableBoardEarthReorder blocks Earth targeting Board slots.
+  if (
+    isObstacle &&
+    view.daysCount >= 1 &&
+    !view.zoneAccess.disableBoardEarthReorder &&
+    (sac === null || sacContainsFutureLineage) &&
+    wantCenter
+  ) {
     if (view.legalActions.includes('UseReaderBonus')) {
       const earthBonuses = findAvailableReaderBonuses(view, me, 'earth');
       if (earthBonuses.length > 0) {
@@ -956,8 +980,8 @@ function chooseProactivePreRevealElemental(
   const top2 = view.daysBrowserItems[1];
   if (
     parallelCourts.length >= 1 &&
-    top1?.backGroup === 'minor' &&
-    top2?.backGroup === 'major' &&
+    isMinorBackGroup(top1?.backGroup) &&
+    isMajorBackGroup(top2?.backGroup) &&
     view.daysCount >= 2
   ) {
     if (view.legalActions.includes('UseReaderBonus')) {
@@ -1022,7 +1046,7 @@ function chooseExpiringBonusAtEndTurn(
     }
     if (el === 'fire' && view.daysCount >= 2) {
       // Burn #1 Major to deny opponent if they threaten an Eclipse; otherwise burn #1 Minor if deck is healthy
-      if (view.daysTopBackGroup === 'major' && (oppThreatensEclipse || boardCourts.length > 0)) {
+      if (isMajorBackGroup(view.daysTopBackGroup) && (oppThreatensEclipse || boardCourts.length > 0)) {
         return {
           type: 'UseReaderBonus',
           playerId: actorId,
@@ -1031,7 +1055,7 @@ function chooseExpiringBonusAtEndTurn(
           daysCount: 1
         };
       }
-      if (view.daysTopBackGroup === 'minor' && view.daysCount >= 4) {
+      if (isMinorBackGroup(view.daysTopBackGroup) && view.daysCount >= 4) {
         return {
           type: 'UseReaderBonus',
           playerId: actorId,
@@ -1050,7 +1074,7 @@ function chooseExpiringBonusAtEndTurn(
       };
     }
     if (el === 'air' && view.daysCount >= 2) {
-      if (view.daysTopBackGroup === 'major' && boardCourts.length > 0) {
+      if (isMajorBackGroup(view.daysTopBackGroup) && boardCourts.length > 0) {
         return {
           type: 'UseReaderBonus',
           playerId: actorId,
@@ -1084,7 +1108,7 @@ function chooseStrategicReaderAdvice(
   // Strategic Court denial: if #1 Days is a Major back and Board already holds a Court,
   // advising "BAD" invites recipient to Discard & Redraw (pulling that Major on THEIR turn!).
   if (
-    view.daysTopBackGroup === 'major' &&
+    isMajorBackGroup(view.daysTopBackGroup) &&
     boardCourts.length > 0 &&
     (recipient.eclipseCount >= requiredEclipses - 1 || !evolvesNow)
   ) {
@@ -1178,7 +1202,7 @@ export function chooseStrategicTacticianCommand(
       if (c.element === me.lineage.element) s += 10;
       if (opponent && c.element === opponent.lineage.element) s -= 5;
       // Keep Courts whose opposite-color Eclipse partner has NOT already entered the Veil
-      const partnerInVeil = view.veil.some((v) => areEclipsePartners(v, c));
+      const partnerInVeil = view.veil.some((v) => areEclipsePartners(v, c, view.ruleset));
       if (!partnerInVeil) s += 6;
       return s;
     };
@@ -1305,6 +1329,60 @@ export function chooseStrategicTacticianCommand(
     return chooseEarthReorderCommit(view, me, actorId);
   }
 
+  // 5b. Track C Prepare & Lock Major Chain — stage a legal 3rd Major before pair resolves if possible, else Lock!
+  if (view.phase === 'AWAITING_MAJOR_CHAIN_LOCK' && view.pendingMajorChainLock) {
+    const lockInfo = view.pendingMajorChainLock;
+    if (lockInfo.hasTriangulationReady) {
+      return { type: 'LockMajorChain', playerId: actorId };
+    }
+    if (lockInfo.canStageAnotherAction) {
+      // 1. Direct Earth strike: pull a visible Major back from Immediate Future #1/#2 into Event/Center!
+      const earthTriCmd = chooseEarthTriangulationOrEclipsePeek(view, me, actorId);
+      if (earthTriCmd) return earthTriCmd;
+
+      // 2. Two-step Water-to-top Reader Bonus + Earth Hand strike:
+      //    If Veil holds an accessible Major and we hold a strength-2+ Earth card + a free Water Bonus,
+      //    surface the Major to #1 Days so our next step pulls it into Event for Triangulation!
+      const evCard = getVisibleEventCard(view);
+      const parallelCourts = getVisibleParallelCourts(view);
+      if (
+        view.ruleset.waterResurfaceDestination === 'top' &&
+        parallelCourts.length >= 2 &&
+        view.board.event.length > 0 &&
+        !(evCard && isMajorCard(evCard)) &&
+        !me.effectUsedThisTurn &&
+        !view.zoneAccess.disableBoardEarthReorder &&
+        view.zoneAccess.canResurfaceFromVeil &&
+        view.legalActions.includes('UseReaderBonus') &&
+        view.legalActions.includes('StartEarthPeek')
+      ) {
+        const waterBonuses = findAvailableReaderBonuses(view, me, 'water');
+        const earthFuel = pickBestHandCardForElement(me, 'earth', view.ruleset, {
+          minStrength: 2,
+          allowImmediateEvo: true,
+          allowFutureLineage: true
+        });
+        if (waterBonuses.length > 0 && earthFuel) {
+          const veilPool =
+            view.zoneAccess.veilAccessTopOnly && view.veil.length > 0
+              ? [view.veil[view.veil.length - 1]!]
+              : view.veil;
+          const veilMajor = veilPool.find((c) => isMajorCard(c));
+          if (veilMajor) {
+            return {
+              type: 'UseReaderBonus',
+              playerId: actorId,
+              bonusId: waterBonuses[0]!.id,
+              targetZone: 'veil',
+              targetCardIds: [veilMajor.id]
+            };
+          }
+        }
+      }
+    }
+    return { type: 'LockMajorChain', playerId: actorId };
+  }
+
   // 6. Abandoned Center Claim Choice
   if (view.phase === 'AWAITING_ABANDONED_CHOICE') {
     const centerSlot = view.board.center[0];
@@ -1381,7 +1459,7 @@ export function chooseStrategicTacticianCommand(
     // DiscardCenter immediately draws that Major on OUR turn!
     const boardCourts = getVisibleBoardCourts(view);
     const requiredEclipses = getRequiredEclipsesFromRuleset(view.ruleset);
-    if (view.daysTopBackGroup === 'major' && boardCourts.length > 0) {
+    if (isMajorBackGroup(view.daysTopBackGroup) && boardCourts.length > 0) {
       if (advice === 'bad' || me.eclipseCount >= requiredEclipses - 1) {
         return { type: 'DiscardCenter', playerId: actorId };
       }

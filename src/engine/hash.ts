@@ -36,6 +36,7 @@ export function computeStateHash(state: Omit<GameState, 'stateHash'>): string {
     currentReading: state.currentReading,
     readingHistory: state.readingHistory,
     pendingEarthReorder: state.pendingEarthReorder ?? null,
+    ...(state.pendingMajorChainLock ? { pendingMajorChainLock: state.pendingMajorChainLock } : {}),
     pendingMajorContention: state.pendingMajorContention ?? null,
     pendingReaderEventReward: state.pendingReaderEventReward ?? null,
     deferredReaderEventReward: state.deferredReaderEventReward ?? null,
@@ -61,6 +62,8 @@ export function computeStateHash(state: Omit<GameState, 'stateHash'>): string {
     connections: state.connections,
     entropy: state.entropy,
     catalystTriggered: Boolean(state.catalystTriggered),
+    ...(state.nexusCycleCount ? { nexusCycleCount: state.nexusCycleCount } : {}),
+    ...(state.nexusOpenerPlayerId ? { nexusOpenerPlayerId: state.nexusOpenerPlayerId } : {}),
     status: state.status,
     outcome: state.outcome ?? null
   });

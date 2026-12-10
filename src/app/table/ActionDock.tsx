@@ -281,6 +281,32 @@ export function ActionDock({
           onAskBotForOffer={onAskBotForOffer}
           onSendCommand={onSendCommand}
         />
+      ) : view.phase === 'AWAITING_MAJOR_CHAIN_LOCK' && view.pendingMajorChainLock ? (
+        <div className="action-row" data-testid="major-chain-lock-panel">
+          <div>
+            <h2 className="decision-title">
+              Prepare &amp; Lock Major Chain ({view.pendingMajorChainLock.stagedMajorCards.map((c) => c.shortLabel).join(' · ')})
+            </h2>
+            <div className="brand-sub">{view.pendingMajorChainLock.summary}</div>
+          </div>
+          <div className="toolbar-group">
+            <button
+              type="button"
+              className="btn btn-primary"
+              data-testid="btn-lock-major-chain"
+              disabled={!canActAsActivePlayer}
+              onClick={() =>
+                onSendCommand({
+                  type: 'LockMajorChain',
+                  playerId: view.pendingMajorChainLock!.playerId
+                })
+              }
+            >
+              Lock Major Chain &amp; Resolve →
+            </button>
+          </div>
+          {renderElementalConfirmControls('btn-confirm-lock-elemental')}
+        </div>
       ) : view.phase === 'AWAITING_MAJOR_CONTENTION' && view.pendingMajorContention ? (
         <MajorContentionModal
           contention={view.pendingMajorContention}

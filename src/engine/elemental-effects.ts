@@ -129,6 +129,7 @@ export function hasRemainingHandElementalAction(
 
 export function canActivateHandElementalInPhase(phase: GamePhase, ruleset: Ruleset): boolean {
   if (phase === 'AWAITING_ELEMENTAL_ACTION') return true;
+  if (phase === 'AWAITING_MAJOR_CHAIN_LOCK' && ruleset.deferMajorResolutionUntilLock) return true;
   if (phase === 'AWAITING_TARGET_SELECTION' && ruleset.selectableReadingTarget) return true;
   if (
     phase === 'AWAITING_READING_DECISION' &&
@@ -142,6 +143,7 @@ export function canActivateHandElementalInPhase(phase: GamePhase, ruleset: Rules
 
 export function canSpendReaderBonusInPhase(phase: GamePhase, ruleset: Ruleset): boolean {
   if (phase === 'AWAITING_ELEMENTAL_ACTION') return true;
+  if (phase === 'AWAITING_MAJOR_CHAIN_LOCK' && ruleset.deferMajorResolutionUntilLock) return true;
   if (phase === 'AWAITING_EVENT_RESOLUTION' && (ruleset.readerBonusAnytimeOnTurn || ruleset.allowRevealedBoardElemental)) {
     return true;
   }

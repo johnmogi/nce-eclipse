@@ -1,6 +1,7 @@
-import { areEclipsePair, rankToName, rankToShort } from './cards.js';
+import { areEclipsePair, isExactMirrorMajorPair, rankToName, rankToShort } from './cards.js';
 import { makeEvent } from './event-helpers.js';
 import { getChampionMajorForElement } from './major-registry.js';
+import { deterministicShuffle } from './rng.js';
 import type {
   BoardState,
   BoardTargetSlot,
@@ -87,13 +88,23 @@ export interface MajorMutableBoard {
   centerAbandoned: boolean;
   abandonedByPlayerId: string | null;
   majorPending: MajorPendingEntry[];
+  rngState?: number;
+  nexusCycleCount?: number;
+  nexusOpenerPlayerId?: string | null;
+  nexusOpenedThisStep?: boolean;
   readonly provenance?: EclipseProvenance;
   readonly newEvents: GameEvent[];
   readonly nextSeq: () => number;
 }
 
 export interface MajorArrivalResult {
-  readonly status: 'placed' | 'eclipsed' | 'contended_resolved' | 'awaiting_choice' | 'game_over';
+  readonly status:
+    | 'placed'
+    | 'eclipsed'
+    | 'contended_resolved'
+    | 'awaiting_choice'
+    | 'awaiting_chain_lock'
+    | 'game_over';
   readonly outcome?: GameOutcome;
   readonly pendingContention?: PendingMajorContentionState;
 }
@@ -203,21 +214,43 @@ function awardClassicEclipse(
     ctx.veil.push(...veiledIds);
   }
 
-  const bonusVP = (residentCard.courtBonus ?? 1) as 1 | 2 | 3;
-  const existingTrophies = activePlayer.eclipseTrophies ?? [];
   const isSunMoonMajor =
     residentCard.family === 'sun-major' || residentCard.family === 'moon-major';
+  const isHybridSunMoon =
+    ctx.ruleset.majorEclipsePairingPolicy === 'hybrid_sun_moon' && isSunMoonMajor;
+  const isGrandMirror = isExactMirrorMajorPair(residentCard, arrivingCard);
+  const eclipseKind: 'grand_mirror' | 'standard' | 'classic' = isHybridSunMoon
+    ? isGrandMirror
+      ? 'grand_mirror'
+      : 'standard'
+    : isSunMoonMajor
+      ? 'grand_mirror'
+      : 'classic';
+  const bonusVP = (
+    isHybridSunMoon ? (isGrandMirror ? 2 : 1) : (residentCard.courtBonus ?? 1)
+  ) as 1 | 2 | 3;
+  const existingTrophies = activePlayer.eclipseTrophies ?? [];
   const rankName = isSunMoonMajor
     ? `Major ${String(residentCard.rank).padStart(2, '0')}`
     : rankToName(residentCard.rank);
   const rankShort = isSunMoonMajor
     ? `M${String(residentCard.rank).padStart(2, '0')}`
     : rankToShort(residentCard.rank);
+  const trophyLabel = isHybridSunMoon
+    ? isGrandMirror
+      ? `Grand Mirror Eclipse (${rankName}, +2 VP)`
+      : `Standard Eclipse (${residentCard.shortLabel}+${arrivingCard.shortLabel}, +1 VP)`
+    : `${rankName} Eclipse (+${bonusVP} VP)`;
+  const trophyShortLabel = isHybridSunMoon
+    ? isGrandMirror
+      ? `☀☾ ${rankShort} +2`
+      : `☀☾ +1`
+    : `☀ ${rankShort} +${bonusVP}`;
   const trophy: EclipseTrophy = {
     id: `eclipse-t${ctx.turn}-${existingTrophies.length + 1}`,
     rank: residentCard.rank,
-    label: `${rankName} Eclipse (+${bonusVP} VP)`,
-    shortLabel: `☀ ${rankShort} +${bonusVP}`,
+    label: trophyLabel,
+    shortLabel: trophyShortLabel,
     bonusVP,
     cardIds: [residentCard.id, arrivingCard.id],
     keptCardIds,
@@ -241,6 +274,12 @@ function awardClassicEclipse(
   ctx.players[ctx.activePlayerIndex] = updatedPlayer;
 
   const required = getRequiredEclipses(ctx.ruleset);
+  const eclipseBanner =
+    eclipseKind === 'grand_mirror' && isHybridSunMoon
+      ? 'GRAND MIRROR ECLIPSE'
+      : eclipseKind === 'standard'
+        ? 'STANDARD ECLIPSE'
+        : 'ECLIPSE';
   ctx.newEvents.push(
     makeEvent(ctx.nextSeq(), ctx.turn, ctx.round, ctx.phase, ctx.ruleset.version, {
       actor: activePlayer.id,
@@ -249,13 +288,14 @@ function awardClassicEclipse(
       source,
       reason: isLevel2SunMoon ? 'sun-moon-eclipse' : 'classic-court-eclipse',
       visibility: 'public',
-      summary: `ECLIPSE! ${activePlayer.name} aligned ${residentCard.label} (${residentCard.shortLabel}) + ${arrivingCard.label} (${arrivingCard.shortLabel}) → +${bonusVP} persistent Eclipse VP (${updatedPlayer.eclipseCount}/${required} Eclipses)${newlyAcquiredChampion ? ` · Acquired Champion ${newlyAcquiredChampion.title} (+1 ${activePlayer.primaryElement})` : ''}!`,
+      summary: `${eclipseBanner}! ${activePlayer.name} aligned ${residentCard.label} (${residentCard.shortLabel}) + ${arrivingCard.label} (${arrivingCard.shortLabel}) → +${bonusVP} persistent Eclipse VP (${updatedPlayer.eclipseCount}/${required} Eclipses)${newlyAcquiredChampion ? ` · Acquired Champion ${newlyAcquiredChampion.title} (+1 ${activePlayer.primaryElement})` : ''}!`,
       payload: {
         residentCardId: residentCard.id,
         arrivingCardId: arrivingCard.id,
         residentSlot,
         cardIds: [residentCard.id, arrivingCard.id],
         rank: residentCard.rank,
+        eclipseKind,
         courtBonusVP: bonusVP,
         eclipseCount: updatedPlayer.eclipseCount,
         requiredEclipses: required,
@@ -315,44 +355,244 @@ export function findMatchingEclipsePartnerOnBoard(
   ].filter((id) => id !== candidate.id && isMajorCard(ctx.cards[id]));
 
   const pairingPolicy = ctx.ruleset.majorEclipsePairingPolicy ?? 'paired_number';
+  let fallbackMatch: Card | null = null;
   for (const id of boardMajorIds) {
     const other = ctx.cards[id]!;
     if (areEclipsePair(candidate, other, pairingPolicy)) {
-      return other;
+      if (pairingPolicy === 'hybrid_sun_moon' && isExactMirrorMajorPair(candidate, other)) {
+        return other;
+      }
+      if (!fallbackMatch) fallbackMatch = other;
     }
+  }
+  return fallbackMatch;
+}
+
+export function findBestEclipsePairOnBoard(ctx: MajorMutableBoard): [Card, Card] | null {
+  if (!ctx.ruleset.features.eclipse) return null;
+  const pairingPolicy = ctx.ruleset.majorEclipsePairingPolicy ?? 'paired_number';
+  const boardMajorIds = [
+    ...ctx.boardParallel,
+    ...ctx.boardEvent,
+    ...ctx.boardCenter
+  ].filter((id) => isMajorCard(ctx.cards[id]));
+
+  let fallbackPair: [Card, Card] | null = null;
+  for (let i = 0; i < boardMajorIds.length; i++) {
+    const a = ctx.cards[boardMajorIds[i]!]!;
+    for (let j = i + 1; j < boardMajorIds.length; j++) {
+      const b = ctx.cards[boardMajorIds[j]!]!;
+      if (areEclipsePair(a, b, pairingPolicy)) {
+        if (pairingPolicy === 'hybrid_sun_moon' && isExactMirrorMajorPair(a, b)) {
+          return [a, b];
+        }
+        if (!fallbackPair) {
+          fallbackPair = [a, b];
+        }
+      }
+    }
+  }
+  return fallbackPair;
+}
+
+export function detectTriangulationOnBoard(
+  ctx: Pick<MajorMutableBoard, 'cards' | 'ruleset' | 'boardEvent' | 'boardCenter' | 'boardParallel'>
+): { readonly cards: readonly Card[]; readonly reason: string } | null {
+  if (!ctx.ruleset.features.triangulation) return null;
+  const evCard = ctx.boardEvent[0] ? ctx.cards[ctx.boardEvent[0]] : undefined;
+  const ctrCard = ctx.boardCenter[0] ? ctx.cards[ctx.boardCenter[0]] : undefined;
+  const parCards = ctx.boardParallel
+    .map((id) => ctx.cards[id])
+    .filter((c): c is Card => isMajorCard(c));
+
+  const triThreeSlots = isMajorCard(evCard) && isMajorCard(ctrCard) && parCards.length >= 1;
+  // Explicit 2-slot deliberate Triangulation: 3 Majors on Board with >= 1 intentionally placed in Event or Center
+  const triTwoSlotDeliberate =
+    ctx.ruleset.twoSlotTriangulationMode === 'parallel_plus_board' &&
+    parCards.length >= 2 &&
+    (isMajorCard(evCard) || isMajorCard(ctrCard));
+
+  if (triThreeSlots) {
+    return {
+      cards: [evCard!, ctrCard!, parCards[0]!],
+      reason: 'three-slot-triangulation'
+    };
+  }
+  if (triTwoSlotDeliberate) {
+    return {
+      cards: [...parCards.slice(0, 2), isMajorCard(evCard) ? evCard! : ctrCard!],
+      reason: 'two-slot-deliberate-triangulation'
+    };
   }
   return null;
 }
 
-/**
- * Central combo evaluator: runs after EVERY Board mutation (draws, Earth reorder, elemental actions).
- * 1. Classic / Sun-Moon Eclipse: matching paired Majors simultaneously on the Board.
- * 2. Triangulation: 3 Major Arcana occupying Event + Center + Parallel simultaneously.
- */
-export function evaluateCombos(ctx: MajorMutableBoard): GameOutcome | undefined {
+export function hasPendingMajorChainWork(ctx: MajorMutableBoard): {
+  readonly hasTriangulation: boolean;
+  readonly hasEclipsePair: boolean;
+  readonly hasParallelOverflow: boolean;
+  readonly shouldStageLock: boolean;
+} {
+  const hasTriangulation = Boolean(detectTriangulationOnBoard(ctx));
+  const hasEclipsePair = Boolean(findBestEclipsePairOnBoard(ctx));
+  const parallelCap = Math.max(1, ctx.ruleset.boardOccupancyLimits.parallel);
+  const parallelMajorCount = ctx.boardParallel.filter((id) => isMajorCard(ctx.cards[id])).length;
+  const hasParallelOverflow = parallelMajorCount > parallelCap;
+  return {
+    hasTriangulation,
+    hasEclipsePair,
+    hasParallelOverflow,
+    shouldStageLock: hasTriangulation || hasEclipsePair || hasParallelOverflow
+  };
+}
+
+function executeTriangulationOrNexus(
+  ctx: MajorMutableBoard,
+  triCards: readonly Card[],
+  reason: string,
+  source: string
+): GameOutcome | undefined {
   const activePlayer = ctx.players[ctx.activePlayerIndex]!;
+  const currentCycle = ctx.nexusCycleCount ?? 0;
+  const opensNexus = Boolean(ctx.ruleset.firstTriangulationOpensNexus) && currentCycle === 0;
 
-  // 1. Check Eclipse
-  if (ctx.ruleset.features.eclipse) {
-    const pairingPolicy = ctx.ruleset.majorEclipsePairingPolicy ?? 'paired_number';
-    const boardMajorIds = [
-      ...ctx.boardParallel,
-      ...ctx.boardEvent,
-      ...ctx.boardCenter
-    ].filter((id) => isMajorCard(ctx.cards[id]));
-
-    let eclipsedPair: [Card, Card] | null = null;
-    for (let i = 0; i < boardMajorIds.length && !eclipsedPair; i++) {
-      const a = ctx.cards[boardMajorIds[i]!]!;
-      for (let j = i + 1; j < boardMajorIds.length; j++) {
-        const b = ctx.cards[boardMajorIds[j]!]!;
-        if (areEclipsePair(a, b, pairingPolicy)) {
-          eclipsedPair = [a, b];
-          break;
-        }
+  ctx.newEvents.push(
+    makeEvent(ctx.nextSeq(), ctx.turn, ctx.round, ctx.phase, ctx.ruleset.version, {
+      actor: activePlayer.id,
+      type: 'TriangulationCompleted',
+      affectedCardIds: triCards.map((c) => c.id),
+      source,
+      reason,
+      visibility: 'public',
+      summary: opensNexus
+        ? `TRIANGULATION OPENS THE NEXUS! ${activePlayer.name} aligned three Major Arcana (${triCards.map((c) => c.shortLabel).join(' · ')}) — first Triangulation opens Nexus Cycle 2 (second Triangulation wins)!`
+        : `TRIANGULATION! ${activePlayer.name} aligned three Major Arcana across the Board (${triCards.map((c) => c.shortLabel).join(' · ')})!`,
+      payload: {
+        cardIds: triCards.map((c) => c.id),
+        opensNexus,
+        nexusCycleCount: opensNexus ? currentCycle + 1 : currentCycle
       }
+    })
+  );
+
+  if (opensNexus) {
+    // Award/awaken opener's Primary Ace Champion if in Nexus 92 and not yet acquired
+    const isLevel2SunMoon = ctx.ruleset.deckProfile === 'nexus-92';
+    const championSpec = isLevel2SunMoon
+      ? getChampionMajorForElement(activePlayer.primaryElement)
+      : null;
+    const newlyAcquiredChampion =
+      championSpec && !activePlayer.championPatronId ? championSpec : null;
+    if (newlyAcquiredChampion) {
+      ctx.players[ctx.activePlayerIndex] = {
+        ...activePlayer,
+        championPatronId: newlyAcquiredChampion.id
+      };
     }
 
+    const recycledIds = [
+      ...ctx.boardEvent,
+      ...ctx.boardCenter,
+      ...ctx.boardParallel,
+      ...ctx.veil
+    ];
+    ctx.boardEvent = [];
+    ctx.boardCenter = [];
+    ctx.boardParallel = [];
+    ctx.veil = [];
+    ctx.majorPending = [];
+    ctx.eventRevealed = false;
+    ctx.centerRevealed = false;
+    ctx.centerAbandoned = false;
+    ctx.abandonedByPlayerId = null;
+
+    const combinedDays = [...ctx.days, ...recycledIds];
+    const shuf = deterministicShuffle(combinedDays, ctx.rngState ?? 1);
+    ctx.days = shuf.shuffled;
+    ctx.rngState = shuf.nextState;
+    ctx.nexusCycleCount = currentCycle + 1;
+    ctx.nexusOpenerPlayerId = activePlayer.id;
+    ctx.nexusOpenedThisStep = true;
+
+    ctx.newEvents.push(
+      makeEvent(ctx.nextSeq(), ctx.turn, ctx.round, ctx.phase, ctx.ruleset.version, {
+        actor: 'system',
+        type: 'CardMoved',
+        affectedCardIds: [],
+        source,
+        reason: 'nexus-opened-recycle-to-days',
+        visibility: 'public',
+        summary: `The Nexus opened: ${recycledIds.length} card${recycledIds.length === 1 ? '' : 's'} from the Shared Board and the Veil cycled back into Deck of Days and shuffled (${ctx.days.length} cards in Days). Hands, Lineages, Champions, and Eclipse trophies remain intact.`,
+        payload: {
+          from: 'board_and_veil',
+          to: 'days',
+          recycledCount: recycledIds.length,
+          daysCount: ctx.days.length
+        }
+      })
+    );
+    ctx.newEvents.push(
+      makeEvent(ctx.nextSeq(), ctx.turn, ctx.round, ctx.phase, ctx.ruleset.version, {
+        actor: activePlayer.id,
+        type: 'NexusOpened',
+        affectedCardIds: triCards.map((c) => c.id),
+        source,
+        reason: 'first-triangulation-opens-nexus',
+        visibility: 'public',
+        summary: `NEXUS OPENED (Cycle ${ctx.nexusCycleCount}) by ${activePlayer.name}!${newlyAcquiredChampion ? ` Awakened Champion ${newlyAcquiredChampion.title} (+1 ${activePlayer.primaryElement}).` : ''} The next Triangulation wins immediately.`,
+        payload: {
+          openerPlayerId: activePlayer.id,
+          nexusCycleCount: ctx.nexusCycleCount,
+          recycledCount: recycledIds.length,
+          daysCount: ctx.days.length,
+          championAcquiredId: newlyAcquiredChampion?.id ?? null
+        }
+      })
+    );
+    return undefined;
+  }
+
+  const highestRank = Math.max(...ctx.players.map((p) => p.lineage.rank));
+  return {
+    reason: 'triangulation_victory',
+    winnerIds: [activePlayer.id],
+    highestRank,
+    summary: `${activePlayer.name} achieved Triangulation Victory (${triCards.map((c) => c.shortLabel).join(' · ')})!`
+  };
+}
+
+/**
+ * Central combo evaluator: runs after Board mutations (or explicitly at LockMajorChain).
+ * - Under Track C (`triangulationFirst` / `deferMajorResolutionUntilLock`): checks Triangulation FIRST, then Hybrid Eclipse!
+ * - Under Legacy presets: preserves Eclipse FIRST, then Triangulation!
+ */
+export function evaluateCombos(
+  ctx: MajorMutableBoard,
+  options: { triangulationFirst?: boolean } = {}
+): GameOutcome | undefined {
+  const checkTriFirst = Boolean(options.triangulationFirst || ctx.ruleset.deferMajorResolutionUntilLock);
+
+  if (checkTriFirst) {
+    const tri = detectTriangulationOnBoard(ctx);
+    if (tri) {
+      return executeTriangulationOrNexus(ctx, tri.cards, tri.reason, 'evaluateCombos');
+    }
+
+    if (ctx.ruleset.features.eclipse) {
+      let pair = findBestEclipsePairOnBoard(ctx);
+      while (pair) {
+        const [resident, arriving] = pair;
+        const win = awardClassicEclipse(ctx, resident, arriving, 'evaluateCombos', ctx.provenance);
+        if (win) return win;
+        pair = findBestEclipsePairOnBoard(ctx);
+      }
+    }
+    return undefined;
+  }
+
+  // Legacy ordering: 1. Eclipse FIRST, 2. Triangulation SECOND
+  if (ctx.ruleset.features.eclipse) {
+    const eclipsedPair = findBestEclipsePairOnBoard(ctx);
     if (eclipsedPair) {
       const [resident, arriving] = eclipsedPair;
       const win = awardClassicEclipse(ctx, resident, arriving, 'evaluateCombos', ctx.provenance);
@@ -360,46 +600,9 @@ export function evaluateCombos(ctx: MajorMutableBoard): GameOutcome | undefined 
     }
   }
 
-  // 2. Check Classic Triangulation
-  if (ctx.ruleset.features.triangulation) {
-    const evCard = ctx.boardEvent[0] ? ctx.cards[ctx.boardEvent[0]] : undefined;
-    const ctrCard = ctx.boardCenter[0] ? ctx.cards[ctx.boardCenter[0]] : undefined;
-    const parCards = ctx.boardParallel.map((id) => ctx.cards[id]).filter((c): c is Card => isMajorCard(c));
-
-    const triThreeSlots = isMajorCard(evCard) && isMajorCard(ctrCard) && parCards.length >= 1;
-    // Explicit 2-slot deliberate Triangulation: 3 Majors on Board with >= 1 intentionally placed in Event or Center
-    const triTwoSlotDeliberate =
-      ctx.ruleset.twoSlotTriangulationMode === 'parallel_plus_board' &&
-      parCards.length >= 2 &&
-      (isMajorCard(evCard) || isMajorCard(ctrCard));
-
-    if (triThreeSlots || triTwoSlotDeliberate) {
-      const triCards: Card[] = triThreeSlots
-        ? [evCard!, ctrCard!, parCards[0]!]
-        : [...parCards.slice(0, 2), isMajorCard(evCard) ? evCard! : ctrCard!];
-      ctx.newEvents.push(
-        makeEvent(ctx.nextSeq(), ctx.turn, ctx.round, ctx.phase, ctx.ruleset.version, {
-          actor: activePlayer.id,
-          type: 'TriangulationCompleted',
-          affectedCardIds: triCards.map((c) => c.id),
-          source: 'evaluateCombos',
-          reason: triThreeSlots ? 'three-slot-triangulation' : 'two-slot-deliberate-triangulation',
-          visibility: 'public',
-          summary: `TRIANGULATION! ${activePlayer.name} aligned three Major Arcana across the Board (${triCards.map((c) => c.shortLabel).join(' · ')})!`,
-          payload: {
-            cardIds: triCards.map((c) => c.id)
-          }
-        })
-      );
-
-      const highestRank = Math.max(...ctx.players.map((p) => p.lineage.rank));
-      return {
-        reason: 'triangulation_victory',
-        winnerIds: [activePlayer.id],
-        highestRank,
-        summary: `${activePlayer.name} achieved Triangulation Victory (${triCards.map((c) => c.shortLabel).join(' · ')})!`
-      };
-    }
+  const tri = detectTriangulationOnBoard(ctx);
+  if (tri) {
+    return executeTriangulationOrNexus(ctx, tri.cards, tri.reason, 'evaluateCombos');
   }
 
   return undefined;
@@ -419,10 +622,94 @@ export function resolveMajorArrival(
   majorCardId: string,
   source: string,
   resumeContext: MajorContentionResumeContext,
-  options: { allowContentionPause?: boolean; deferReadingForPreElemental?: boolean } = {}
+  options: {
+    allowContentionPause?: boolean;
+    allowChainLockDefer?: boolean;
+    deferReadingForPreElemental?: boolean;
+  } = {}
 ): MajorArrivalResult {
   const arrivingCard = ctx.cards[majorCardId]!;
   const activePlayer = ctx.players[ctx.activePlayerIndex]!;
+
+  // Track C Prepare & Lock Chain: stage arriving Major into Parallel BEFORE resolving pairs or overflow,
+  // so the active player can legally stage a 3rd Major before LockMajorChain checks Triangulation first!
+  if (ctx.ruleset.deferMajorResolutionUntilLock && options.allowChainLockDefer !== false) {
+    const minorIdsInParallel = ctx.boardParallel.filter((id) => !isMajorCard(ctx.cards[id]));
+    if (minorIdsInParallel.length > 0) {
+      for (const mId of minorIdsInParallel) {
+        const mCard = ctx.cards[mId]!;
+        removeCardFromBoardSlot(ctx, mId);
+        ctx.veil.push(mId);
+        ctx.newEvents.push(
+          makeEvent(ctx.nextSeq(), ctx.turn, ctx.round, ctx.phase, ctx.ruleset.version, {
+            actor: 'system',
+            type: 'CardMoved',
+            affectedCardIds: [mId],
+            source,
+            reason: 'displaced-by-major-arrival',
+            visibility: 'public',
+            summary: `${mCard.label} displaced from Parallel chamber to the Veil by arriving Major ${arrivingCard.label}.`,
+            payload: { from: 'parallel', to: 'veil' }
+          })
+        );
+      }
+    }
+
+    ctx.boardParallel.push(majorCardId);
+    ctx.majorPending.push({ cardId: majorCardId, dormantUntilTurn: ctx.turn + 1 });
+    const parallelCap = Math.max(1, ctx.ruleset.boardOccupancyLimits.parallel);
+    ctx.newEvents.push(
+      makeEvent(ctx.nextSeq(), ctx.turn, ctx.round, ctx.phase, ctx.ruleset.version, {
+        actor: 'system',
+        type: 'MajorArrived',
+        affectedCardIds: [majorCardId],
+        source,
+        reason: 'major-staged-in-parallel',
+        visibility: 'public',
+        summary: `Major ${arrivingCard.label} (${arrivingCard.shortLabel}) staged in Parallel Dimension (dormant until Turn ${ctx.turn + 1}).`,
+        payload: {
+          cardId: majorCardId,
+          destination: 'parallel',
+          slotCount: ctx.boardParallel.length,
+          parallelCap,
+          courtBonus: arrivingCard.courtBonus ?? null,
+          dormantUntilTurn: ctx.turn + 1
+        }
+      })
+    );
+
+    const work = hasPendingMajorChainWork(ctx);
+    if (work.shouldStageLock) {
+      const stagedIds = [
+        ...ctx.boardParallel,
+        ...ctx.boardEvent,
+        ...ctx.boardCenter
+      ].filter((id) => isMajorCard(ctx.cards[id]));
+      ctx.newEvents.push(
+        makeEvent(ctx.nextSeq(), ctx.turn, ctx.round, 'AWAITING_MAJOR_CHAIN_LOCK', ctx.ruleset.version, {
+          actor: activePlayer.id,
+          type: 'MajorChainStaged',
+          affectedCardIds: stagedIds,
+          source,
+          reason: work.hasTriangulation
+            ? 'triangulation-ready-for-lock'
+            : work.hasEclipsePair
+              ? 'eclipse-pair-deferred-for-lock'
+              : 'parallel-overflow-deferred-for-lock',
+          visibility: 'public',
+          summary: `Major Chain staged (${stagedIds.map((id) => ctx.cards[id]!.shortLabel).join(' · ')}): ${activePlayer.name} may stage a legal follow-up elemental action or Lock Major Chain (Triangulation checked first).`,
+          payload: {
+            stagedMajorIds: stagedIds,
+            hasTriangulation: work.hasTriangulation,
+            hasEclipsePair: work.hasEclipsePair,
+            hasParallelOverflow: work.hasParallelOverflow
+          }
+        })
+      );
+      return { status: 'awaiting_chain_lock' };
+    }
+    return { status: 'placed' };
+  }
 
   // Step 1: Eclipse checked FIRST on arrival/contention!
   if (ctx.ruleset.features.eclipse) {
@@ -751,6 +1038,146 @@ export function resolveRank7MajorChoice(
 }
 
 /**
+ * Resolves any staged Parallel capacity overflow remaining AFTER LockMajorChain
+ * checks Triangulation first and Hybrid Eclipse second.
+ */
+export function resolveParallelOverflowAfterLock(
+  ctx: MajorMutableBoard,
+  source: string,
+  resumeContext: MajorContentionResumeContext,
+  options: {
+    allowContentionPause?: boolean;
+    returnPhase?: GamePhase;
+    prevEventId?: string | null;
+    prevCenterId?: string | null;
+    deferReadingForPreElemental?: boolean;
+  } = {}
+): {
+  readonly status: 'resolved' | 'awaiting_choice';
+  readonly pendingContention?: PendingMajorContentionState;
+} {
+  const parallelCap = Math.max(1, ctx.ruleset.boardOccupancyLimits.parallel);
+  const activePlayer = ctx.players[ctx.activePlayerIndex]!;
+
+  while (ctx.boardParallel.filter((id) => isMajorCard(ctx.cards[id])).length > parallelCap) {
+    const arrivingId = ctx.boardParallel.pop()!;
+    ctx.majorPending = ctx.majorPending.filter((p) => p.cardId !== arrivingId);
+    const arrivingCard = ctx.cards[arrivingId]!;
+    const residentMajorIds = ctx.boardParallel.filter((id) => isMajorCard(ctx.cards[id]));
+    const parallelResident = ctx.cards[residentMajorIds[0]!]!;
+
+    const allowPause =
+      options.allowContentionPause !== false && ctx.ruleset.majorContentionEnabled !== false;
+    if (allowPause && activePlayer.lineage.rank >= 7) {
+      const pendingContention: PendingMajorContentionState = {
+        playerId: activePlayer.id,
+        incumbentCardId: parallelResident.id,
+        incumbentCardIds: [...residentMajorIds],
+        arrivingCardId: arrivingCard.id,
+        source,
+        resumeContext,
+        returnPhase: options.returnPhase,
+        prevEventId: options.prevEventId,
+        prevCenterId: options.prevCenterId,
+        deferReadingForPreElemental: options.deferReadingForPreElemental
+      };
+      const resSummary = residentMajorIds.map((id) => ctx.cards[id]!.shortLabel).join(' & ');
+      ctx.newEvents.push(
+        makeEvent(ctx.nextSeq(), ctx.turn, ctx.round, 'AWAITING_MAJOR_CONTENTION', ctx.ruleset.version, {
+          actor: activePlayer.id,
+          type: 'MajorContentionPaused',
+          affectedCardIds: [...residentMajorIds, arrivingCard.id],
+          source,
+          reason: 'rank7-major-contention',
+          visibility: 'public',
+          summary: `Major Contention! ${arrivingCard.label} (${arrivingCard.shortLabel}) challenges resident ${resSummary} in Parallel — ${activePlayer.name} (Rank ${activePlayer.lineage.rank}) chooses which Major exits to the Veil.`,
+          payload: {
+            playerId: activePlayer.id,
+            incumbentCardId: parallelResident.id,
+            incumbentCardIds: [...residentMajorIds],
+            arrivingCardId: arrivingCard.id
+          }
+        })
+      );
+      return { status: 'awaiting_choice', pendingContention };
+    }
+
+    const policy = ctx.ruleset.majorDefaultDeparture ?? 'lifo';
+    if (policy === 'fifo') {
+      removeCardFromBoardSlot(ctx, parallelResident.id);
+      ctx.veil.push(parallelResident.id);
+      ctx.boardParallel.push(arrivingCard.id);
+      ctx.majorPending.push({ cardId: arrivingCard.id, dormantUntilTurn: ctx.turn + 1 });
+
+      ctx.newEvents.push(
+        makeEvent(ctx.nextSeq(), ctx.turn, ctx.round, ctx.phase, ctx.ruleset.version, {
+          actor: 'system',
+          type: 'MajorContentionResolved',
+          affectedCardIds: [parallelResident.id, arrivingCard.id],
+          source,
+          reason: 'major-contention-fifo',
+          visibility: 'public',
+          summary: `Major Contention (FIFO): arriving ${arrivingCard.label} replaced ${parallelResident.label} in Parallel (${parallelResident.shortLabel} → Veil; ${arrivingCard.shortLabel} dormant until Turn ${ctx.turn + 1}).`,
+          payload: {
+            policy: 'fifo',
+            incumbentCardId: parallelResident.id,
+            arrivingCardId: arrivingCard.id,
+            keptCardId: arrivingCard.id,
+            exitedCardId: parallelResident.id
+          }
+        })
+      );
+      ctx.newEvents.push(
+        makeEvent(ctx.nextSeq(), ctx.turn, ctx.round, ctx.phase, ctx.ruleset.version, {
+          actor: 'system',
+          type: 'CardMoved',
+          affectedCardIds: [parallelResident.id],
+          source,
+          reason: 'major-contention-fifo',
+          visibility: 'public',
+          summary: `${parallelResident.label} exited Parallel Dimension to the Veil.`,
+          payload: { from: 'parallel', to: 'veil' }
+        })
+      );
+    } else {
+      ctx.veil.push(arrivingCard.id);
+      ctx.newEvents.push(
+        makeEvent(ctx.nextSeq(), ctx.turn, ctx.round, ctx.phase, ctx.ruleset.version, {
+          actor: 'system',
+          type: 'MajorContentionResolved',
+          affectedCardIds: [parallelResident.id, arrivingCard.id],
+          source,
+          reason: 'major-contention-lifo',
+          visibility: 'public',
+          summary: `Major Contention (LIFO): resident ${parallelResident.label} (${parallelResident.shortLabel}) holds Parallel Dimension; arriving ${arrivingCard.label} (${arrivingCard.shortLabel}) departed to the Veil.`,
+          payload: {
+            policy: 'lifo',
+            incumbentCardId: parallelResident.id,
+            arrivingCardId: arrivingCard.id,
+            keptCardId: parallelResident.id,
+            exitedCardId: arrivingCard.id
+          }
+        })
+      );
+      ctx.newEvents.push(
+        makeEvent(ctx.nextSeq(), ctx.turn, ctx.round, ctx.phase, ctx.ruleset.version, {
+          actor: 'system',
+          type: 'CardMoved',
+          affectedCardIds: [arrivingCard.id],
+          source,
+          reason: 'major-contention-lifo',
+          visibility: 'public',
+          summary: `Arriving Major ${arrivingCard.label} departed to the Veil under LIFO contention.`,
+          payload: { from: 'parallel', to: 'veil' }
+        })
+      );
+    }
+  }
+
+  return { status: 'resolved' };
+}
+
+/**
  * Draws from the top of Deck of Days for a Minor slot (Event or Center).
  * Any Classic Court drawn along the way routes cleanly through resolveMajorArrival()
  * (dedicated Parallel -> Eclipse check -> Contention / Rank 7-9 pause — NEVER overflowing into Event/Center!).
@@ -760,11 +1187,16 @@ export function drawNextMinorRoutingMajors(
   forSlot: 'event' | 'center',
   source: string,
   resumeContext: MajorContentionResumeContext = forSlot === 'event' ? 'populate_event' : 'populate_center_reading',
-  options: { allowContentionPause?: boolean; deferReadingForPreElemental?: boolean } = {}
+  options: {
+    allowContentionPause?: boolean;
+    allowChainLockDefer?: boolean;
+    deferReadingForPreElemental?: boolean;
+  } = {}
 ): {
   minorCardId: string | null;
   outcome?: GameOutcome;
   pendingContention?: PendingMajorContentionState;
+  pendingChainLock?: boolean;
 } {
   while (ctx.days.length > 0) {
     if (forSlot === 'event' && ctx.boardEvent.length > 0) {
@@ -783,6 +1215,9 @@ export function drawNextMinorRoutingMajors(
       }
       if (arrival.status === 'awaiting_choice') {
         return { minorCardId: null, pendingContention: arrival.pendingContention };
+      }
+      if (arrival.status === 'awaiting_chain_lock') {
+        return { minorCardId: null, pendingChainLock: true };
       }
       continue;
     }

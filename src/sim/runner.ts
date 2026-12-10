@@ -44,7 +44,10 @@ export interface SingleRunReport {
   readonly waterEffectsUsed: number;
   readonly earthEffectsUsed: number;
   readonly eclipsesFormed: number;
+  readonly standardEclipsesFormed: number;
+  readonly grandEclipsesFormed: number;
   readonly triangulationsCompleted: number;
+  readonly nexusOpenedCount: number;
   readonly majorContentionsResolved: number;
   readonly rank7MajorChoices: number;
   readonly marketWindowsOpened: number;
@@ -120,8 +123,13 @@ export interface BatchSimulationSummary {
   readonly totalWaterEffects: number;
   readonly totalEarthEffects: number;
   readonly totalEclipsesFormed: number;
+  readonly totalStandardEclipses: number;
+  readonly totalGrandEclipses: number;
   readonly eclipseVictories: number;
+  readonly totalTriangulationsCompleted: number;
+  readonly totalNexusOpens: number;
   readonly triangulationVictories: number;
+  readonly stepLimitCount: number;
   readonly totalMajorContentions: number;
   readonly totalRank7MajorChoices: number;
   readonly totalMarketWindows: number;
@@ -135,10 +143,11 @@ export function runSingleSimulation(
   ruleset: Ruleset,
   seed: string,
   policy: AgentPolicyId,
-  options: { verifyReplay?: boolean; maxSteps?: number } = {}
+  options: { verifyReplay?: boolean; maxSteps?: number; openingSeedKey?: string } = {}
 ): SingleRunReport {
-  const maxSteps = options.maxSteps ?? 800;
-  let state: GameState = createGame(ruleset, seed);
+  const maxSteps = options.maxSteps ?? 1200;
+  const createOpts = options.openingSeedKey ? { openingSeedKey: options.openingSeedKey } : {};
+  let state: GameState = createGame(ruleset, seed, createOpts);
   let steps = 0;
 
   let handSampleSum = 0;
@@ -168,7 +177,7 @@ export function runSingleSimulation(
 
   let replayVerified = true;
   if (options.verifyReplay) {
-    const rep = replay(seed, ruleset, commands);
+    const rep = replay(seed, ruleset, commands, createOpts);
     replayVerified = rep.ok && rep.finalState.stateHash === state.stateHash;
   }
 
@@ -244,8 +253,16 @@ export function runSingleSimulation(
   const consecutiveAbandonPlayerWon = consecutiveAbandonPlayerIds.some((pid) =>
     winnerIds.includes(pid)
   );
-  const eclipsesFormed = state.events.filter((e) => e.type === 'EclipseFormed').length;
+  const eclipseEvents = state.events.filter((e) => e.type === 'EclipseFormed');
+  const eclipsesFormed = eclipseEvents.length;
+  const standardEclipsesFormed = eclipseEvents.filter(
+    (e) => e.payload?.eclipseKind === 'standard'
+  ).length;
+  const grandEclipsesFormed = eclipseEvents.filter(
+    (e) => e.payload?.eclipseKind === 'grand_mirror'
+  ).length;
   const triangulationsCompleted = state.events.filter((e) => e.type === 'TriangulationCompleted').length;
+  const nexusOpenedCount = state.events.filter((e) => e.type === 'NexusOpened').length;
   const majorContentionsResolved = state.events.filter((e) => e.type === 'MajorContentionResolved').length;
   const rank7MajorChoices = state.events.filter(
     (e) => e.type === 'MajorContentionResolved' && e.payload?.policy === 'rank7_choice'
@@ -309,7 +326,10 @@ export function runSingleSimulation(
     waterEffectsUsed,
     earthEffectsUsed,
     eclipsesFormed,
+    standardEclipsesFormed,
+    grandEclipsesFormed,
     triangulationsCompleted,
+    nexusOpenedCount,
     majorContentionsResolved,
     rank7MajorChoices,
     marketWindowsOpened,
@@ -335,6 +355,7 @@ export function runSimulationBatch(params: {
   policy: AgentPolicyId;
   verifyReplaySample?: number;
   maxSampleRuns?: number;
+  useSharedOpeningSeedKey?: boolean;
 }): BatchSimulationSummary {
   const start = Date.now();
   const { ruleset, runs, seedPrefix, policy } = params;
@@ -381,8 +402,13 @@ export function runSimulationBatch(params: {
   let totalWaterEffects = 0;
   let totalEarthEffects = 0;
   let totalEclipsesFormed = 0;
+  let totalStandardEclipses = 0;
+  let totalGrandEclipses = 0;
   let eclipseVictories = 0;
+  let totalTriangulationsCompleted = 0;
+  let totalNexusOpens = 0;
   let triangulationVictories = 0;
+  let stepLimitCount = 0;
   let totalMajorContentions = 0;
   let totalRank7MajorChoices = 0;
   let totalMarketWindows = 0;
@@ -402,13 +428,15 @@ export function runSimulationBatch(params: {
   for (let i = 0; i < runs; i++) {
     const seed = `${seedPrefix}-${String(i + 1).padStart(4, '0')}`;
     const report = runSingleSimulation(ruleset, seed, policy, {
-      verifyReplay: i < verifyReplaySample
+      verifyReplay: i < verifyReplaySample,
+      ...(params.useSharedOpeningSeedKey ? { openingSeedKey: seed } : {})
     });
 
     if (report.outcomeReason === 'target_rank_reached') targetReachedCount += 1;
     if (report.outcomeReason === 'days_exhausted') daysExhaustedCount += 1;
     if (report.outcomeReason === 'eclipse_victory') eclipseVictories += 1;
     if (report.outcomeReason === 'triangulation_victory') triangulationVictories += 1;
+    if (report.outcomeReason === 'step_limit') stepLimitCount += 1;
     if (!report.invariantOk) invariantFailures += 1;
     if (!report.replayVerified) replayFailures += 1;
 
@@ -453,6 +481,10 @@ export function runSimulationBatch(params: {
     totalWaterEffects += report.waterEffectsUsed;
     totalEarthEffects += report.earthEffectsUsed;
     totalEclipsesFormed += report.eclipsesFormed;
+    totalStandardEclipses += report.standardEclipsesFormed;
+    totalGrandEclipses += report.grandEclipsesFormed;
+    totalTriangulationsCompleted += report.triangulationsCompleted;
+    totalNexusOpens += report.nexusOpenedCount;
     totalMajorContentions += report.majorContentionsResolved;
     totalRank7MajorChoices += report.rank7MajorChoices;
     totalMarketWindows += report.marketWindowsOpened;
@@ -560,8 +592,13 @@ export function runSimulationBatch(params: {
     totalWaterEffects,
     totalEarthEffects,
     totalEclipsesFormed,
+    totalStandardEclipses,
+    totalGrandEclipses,
     eclipseVictories,
+    totalTriangulationsCompleted,
+    totalNexusOpens,
     triangulationVictories,
+    stepLimitCount,
     totalMajorContentions,
     totalRank7MajorChoices,
     totalMarketWindows,

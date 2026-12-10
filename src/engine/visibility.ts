@@ -7,7 +7,13 @@ import {
   hasRemainingHandElementalAction
 } from './elemental-effects.js';
 import { computeActiveMajorModifiers } from './major-registry.js';
-import { getActiveCourtAuraVP, isMajorCard, isMajorDormant } from './majors.js';
+import {
+  detectTriangulationOnBoard,
+  findBestEclipsePairOnBoard,
+  getActiveCourtAuraVP,
+  isMajorCard,
+  isMajorDormant
+} from './majors.js';
 import { eventCardToReality } from './reconciliation.js';
 import type {
   Card,
@@ -19,6 +25,7 @@ import type {
   ProjectedBoardSlotItem,
   ProjectedEarthReorderView,
   ProjectedGameView,
+  ProjectedMajorChainLockView,
   ProjectedMajorContentionView,
   ProjectedMarketView,
   ProjectedOrderedZoneItem,
@@ -199,6 +206,25 @@ export function getLegalActionsForState(state: GameState, viewer: Viewer): Comma
       return ['DiscardHandCard'];
     case 'AWAITING_EARTH_REORDER':
       return ['CommitEarthReorder'];
+    case 'AWAITING_MAJOR_CHAIN_LOCK': {
+      const actions: Command['type'][] = ['LockMajorChain'];
+      if (activePlayer && state.ruleset.features.elementalEffects) {
+        const boardOccupied =
+          state.board.event.length + state.board.center.length + state.board.parallel.length;
+        if (hasRemainingHandElementalAction(activePlayer, state.ruleset) && activePlayer.hand.length > 0) {
+          actions.push('UseElementalEffect');
+          if (
+            (state.days.length >= 2 ||
+              boardOccupied >= 2 ||
+              (boardOccupied >= 1 && state.days.length >= 1)) &&
+            activePlayer.hand.some((id) => state.cards[id]?.element === 'earth')
+          ) {
+            actions.push('StartEarthPeek');
+          }
+        }
+      }
+      return appendAnytimeReaderBonus(actions);
+    }
     case 'AWAITING_ELEMENTAL_ACTION': {
       const actions: Command['type'][] = [];
       if (activePlayer && state.ruleset.features.elementalEffects) {
@@ -531,6 +557,7 @@ function resolveZoneVisibilityAndAccess(
     canManipulateDays: !hasLegacyGardenGates,
     canInspectVeil: true,
     canResurfaceFromVeil: !hasLegacyGardenGates,
+    ...(mods.daysAccessTopOnly ? { daysAccessTopOnly: true } : {}),
     ...(hasLevel2GardenGates ? { veilAccessTopOnly: true } : {}),
     ...(mods.disableBoardEarthReorder ? { disableBoardEarthReorder: true } : {})
   };
@@ -634,6 +661,72 @@ function buildOrderedZoneItems(params: {
       }
     : null;
 
+  const pendingMajorChainLock: ProjectedMajorChainLockView | null = state.pendingMajorChainLock
+    ? (() => {
+        const stagedIds = [
+          ...state.board.parallel,
+          ...state.board.event,
+          ...state.board.center
+        ].filter((id) => isMajorCard(state.cards[id]));
+        const stagedMajorCards = mapCardIds(stagedIds, state.cards);
+        const triReady = Boolean(
+          detectTriangulationOnBoard({
+            cards: state.cards,
+            ruleset: state.ruleset,
+            boardEvent: [...state.board.event],
+            boardCenter: [...state.board.center],
+            boardParallel: [...state.board.parallel]
+          })
+        );
+        const eclipseReady = Boolean(
+          findBestEclipsePairOnBoard({
+            cards: state.cards,
+            ruleset: state.ruleset,
+            turn: state.turn,
+            round: state.round,
+            phase: state.phase,
+            activePlayerIndex: state.activePlayerIndex,
+            players: [...state.players],
+            days: [...state.days],
+            veil: [...state.veil],
+            boardEvent: [...state.board.event],
+            boardCenter: [...state.board.center],
+            boardParallel: [...state.board.parallel],
+            eventRevealed: state.eventRevealed,
+            centerRevealed: state.centerRevealed,
+            centerAbandoned: state.centerAbandoned,
+            abandonedByPlayerId: state.abandonedByPlayerId,
+            majorPending: [...state.majorPending],
+            newEvents: [],
+            nextSeq: () => 0
+          })
+        );
+        const parMajorCount = state.board.parallel.filter((id) => isMajorCard(state.cards[id])).length;
+        const hasParallelOverflow =
+          parMajorCount > Math.max(1, state.ruleset.boardOccupancyLimits.parallel);
+        const activeP = state.players[state.activePlayerIndex];
+        const canStageAnotherAction = Boolean(
+          activeP &&
+            state.ruleset.features.elementalEffects &&
+            ((hasRemainingHandElementalAction(activeP, state.ruleset) && activeP.hand.length > 0) ||
+              getAvailableReaderBonusesForTurn(activeP, state.turn, state.ruleset).length > 0)
+        );
+        return {
+          playerId: state.pendingMajorChainLock.playerId,
+          stagedMajorCards,
+          hasTriangulationReady: triReady,
+          hasEclipsePairReady: eclipseReady,
+          hasParallelOverflow,
+          canStageAnotherAction,
+          summary: triReady
+            ? `Triangulation ready (${stagedMajorCards.map((c) => c.shortLabel).join(' · ')}) — Lock Major Chain to resolve Triangulation first!`
+            : eclipseReady
+              ? `Major pair staged (${stagedMajorCards.map((c) => c.shortLabel).join(' · ')}) — stage a 3rd Major for Triangulation or Lock Major Chain to resolve Eclipse.`
+              : `Parallel overflow staged (${stagedMajorCards.map((c) => c.shortLabel).join(' · ')}) — stage a follow-up or Lock Major Chain to resolve.`
+        };
+      })()
+    : null;
+
   const pendingMajorContention: ProjectedMajorContentionView | null = state.pendingMajorContention
     ? {
         playerId: state.pendingMajorContention.playerId,
@@ -720,6 +813,8 @@ function buildOrderedZoneItems(params: {
     reserveCount: state.reserve.length,
     reserveCards: isAdmin ? mapCardIds(state.reserve, state.cards) : null,
     catalystTriggered: Boolean(state.catalystTriggered),
+    nexusCycleCount: state.nexusCycleCount ?? 0,
+    nexusOpenerPlayerId: state.nexusOpenerPlayerId ?? null,
     eventRevealed: state.eventRevealed,
     eventReality,
     centerRevealed: state.centerRevealed,
@@ -728,6 +823,7 @@ function buildOrderedZoneItems(params: {
     currentReading: currentReadingView,
     readingHistory: [...state.readingHistory],
     pendingEarthReorder,
+    pendingMajorChainLock,
     pendingMajorContention,
     pendingReaderEventReward,
     market,

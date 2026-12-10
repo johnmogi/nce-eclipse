@@ -234,6 +234,24 @@ export function buildActionDescriptors(
     return out;
   }
 
+  // 2b. Track C Prepare & Lock Major Chain Phase
+  if (state.phase === 'AWAITING_MAJOR_CHAIN_LOCK' && state.pendingMajorChainLock) {
+    const canLock =
+      viewer.role === 'admin' || viewer.playerId === state.pendingMajorChainLock.playerId;
+    out.push({
+      id: 'lock-major-chain',
+      commandType: 'LockMajorChain',
+      category: 'major_contention',
+      label: 'Lock Major Chain & Resolve',
+      sourceLabel: 'Prepare & Lock (Triangulation First)',
+      effectSummary:
+        'Lock staged Major Arcana on the Board: checks Triangulation FIRST, then Hybrid Eclipse (Grand Mirror +2 / Standard +1), then Parallel capacity.',
+      costLabel: '0 cost',
+      allowedTargets: ['Board · Parallel', 'Board · Event', 'Board · Center'],
+      enabled: canLock
+    });
+  }
+
   // 3. Rank 7–9 Major Contention Phase
   if (state.phase === 'AWAITING_MAJOR_CONTENTION' && state.pendingMajorContention) {
     const pending = state.pendingMajorContention;

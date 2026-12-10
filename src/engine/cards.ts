@@ -133,6 +133,15 @@ export function isMinorCard(card: Card | undefined): boolean {
   );
 }
 
+export function isExactMirrorMajorPair(a: Card | undefined, b: Card | undefined): boolean {
+  if (!a || !b || a.id === b.id) return false;
+  return (
+    ((a.family === 'sun-major' && b.family === 'moon-major') ||
+      (a.family === 'moon-major' && b.family === 'sun-major')) &&
+    a.rank === b.rank
+  );
+}
+
 export function areEclipsePair(
   a: Card | undefined,
   b: Card | undefined,
@@ -146,7 +155,9 @@ export function areEclipsePair(
     (a.family === 'sun-major' && b.family === 'moon-major') ||
     (a.family === 'moon-major' && b.family === 'sun-major')
   ) {
-    return pairingPolicy === 'any_sun_moon_opposite_realm' ? true : a.rank === b.rank;
+    return pairingPolicy === 'any_sun_moon_opposite_realm' || pairingPolicy === 'hybrid_sun_moon'
+      ? true
+      : a.rank === b.rank;
   }
   return false;
 }
