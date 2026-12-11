@@ -385,7 +385,9 @@ function buildDeckComponents(
 export function projectView(state: GameState, viewer: Viewer): ProjectedGameView {
   const isAdmin = viewer.role === 'admin';
   const isCurrentReader =
-    viewer.role === 'player' && state.currentReading?.readerId === viewer.playerId;
+    viewer.role === 'player' &&
+    state.phase === 'AWAITING_READING' &&
+    state.currentReading?.readerId === viewer.playerId;
   const canInspectCenter = state.centerRevealed || isAdmin || isCurrentReader;
   const canInspectEvent = state.eventRevealed || isAdmin;
 

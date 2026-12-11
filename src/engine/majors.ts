@@ -456,6 +456,30 @@ function executeTriangulationOrNexus(
   const currentCycle = ctx.nexusCycleCount ?? 0;
   const opensNexus = Boolean(ctx.ruleset.firstTriangulationOpensNexus) && currentCycle === 0;
 
+  const slotCards = {
+    event: ctx.boardEvent[0] ?? null,
+    center: ctx.boardCenter[0] ?? null,
+    parallel: ctx.boardParallel[0] ?? null
+  };
+  const preemptedPair = findBestEclipsePairOnBoard(ctx);
+  const preemptedEclipsePairIds = preemptedPair
+    ? ([preemptedPair[0].id, preemptedPair[1].id] as const)
+    : null;
+  let preemptedEclipseKind: 'grand_mirror' | 'standard' | 'classic' | null = null;
+  if (preemptedPair) {
+    const [a, b] = preemptedPair;
+    const isSunMoon = a.family === 'sun-major' || a.family === 'moon-major';
+    const isHybrid =
+      ctx.ruleset.majorEclipsePairingPolicy === 'hybrid_sun_moon' && isSunMoon;
+    preemptedEclipseKind = isHybrid
+      ? isExactMirrorMajorPair(a, b)
+        ? 'grand_mirror'
+        : 'standard'
+      : isSunMoon
+        ? 'grand_mirror'
+        : 'classic';
+  }
+
   ctx.newEvents.push(
     makeEvent(ctx.nextSeq(), ctx.turn, ctx.round, ctx.phase, ctx.ruleset.version, {
       actor: activePlayer.id,
@@ -469,6 +493,9 @@ function executeTriangulationOrNexus(
         : `TRIANGULATION! ${activePlayer.name} aligned three Major Arcana across the Board (${triCards.map((c) => c.shortLabel).join(' · ')})!`,
       payload: {
         cardIds: triCards.map((c) => c.id),
+        slotCards,
+        preemptedEclipsePairIds,
+        preemptedEclipseKind,
         opensNexus,
         nexusCycleCount: opensNexus ? currentCycle + 1 : currentCycle
       }

@@ -688,6 +688,19 @@ export interface GameOutcome {
   readonly summary: string;
 }
 
+export interface TriangulationResolutionPayload {
+  readonly cardIds: readonly string[];
+  readonly slotCards: {
+    readonly event: string | null;
+    readonly center: string | null;
+    readonly parallel: string | null;
+  };
+  readonly preemptedEclipsePairIds: readonly [string, string] | null;
+  readonly preemptedEclipseKind: 'grand_mirror' | 'standard' | 'classic' | null;
+  readonly opensNexus: boolean;
+  readonly nexusCycleCount: number;
+}
+
 export interface PendingEarthReorderState {
   readonly playerId: string;
   readonly sourceCommand: 'UseElementalEffect' | 'UseReaderBonus';

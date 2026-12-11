@@ -1,4 +1,13 @@
-import type { Command, CreateGameOptions } from './types.js';
+import { replay } from './reducer.js';
+import { RULESET_PRESETS } from './rulesets.js';
+import type {
+  Command,
+  CreateGameOptions,
+  GameState,
+  ProjectedGameView,
+  TriangulationResolutionPayload
+} from './types.js';
+import { projectView } from './visibility.js';
 
 export interface ScriptedScenarioFixture {
   readonly id: string;
@@ -174,3 +183,82 @@ export const TRACK_C_FIXTURES = {
   grandMirrorEclipse: TRACK_C_GRAND_MIRROR_ECLIPSE_FIXTURE,
   threeSlotTriangulation: TRACK_C_THREE_SLOT_TRIANGULATION_FIXTURE
 } as const;
+
+export const TURN3_LESSON_CHECKPOINT_COMMAND_COUNT = 12;
+
+export interface Turn3TriangulationLessonCheckpoint {
+  readonly fixtureId: string;
+  readonly presetId: string;
+  readonly seed: string;
+  readonly checkpointCommandCount: number;
+  readonly state: GameState;
+  readonly p1View: ProjectedGameView;
+  readonly p2View: ProjectedGameView;
+  readonly earthPeekCommand: Command;
+  readonly winningCommitCommand: Command;
+  readonly wrongLegalCommitCommand: Command;
+}
+
+/**
+ * Pure deterministic checkpoint builder for the V2 Milestone 1 Turn-3 Triangulation lesson.
+ * Replays TRACK_C_THREE_SLOT_TRIANGULATION_FIXTURE through Turn 3's Reading (commands 0..11).
+ * Lesson retry restores this immutable checkpoint rather than adding undo to the core reducer.
+ */
+export function buildTurn3TriangulationCheckpoint(
+  presetId: string = TRACK_C_THREE_SLOT_TRIANGULATION_FIXTURE.presetId
+): Turn3TriangulationLessonCheckpoint {
+  const f = TRACK_C_THREE_SLOT_TRIANGULATION_FIXTURE;
+  const preset = RULESET_PRESETS[presetId];
+  if (!preset) {
+    throw new Error(`Unknown preset "${presetId}" for Turn-3 Triangulation lesson checkpoint.`);
+  }
+  const rep = replay(
+    f.seed,
+    preset,
+    f.commands.slice(0, TURN3_LESSON_CHECKPOINT_COMMAND_COUNT),
+    f.options
+  );
+  if (!rep.ok) {
+    throw new Error(
+      `Failed to build Turn-3 lesson checkpoint at command ${rep.failedAtCommandIndex}: ${rep.error?.message}`
+    );
+  }
+  const state = rep.finalState;
+  return {
+    fixtureId: f.id,
+    presetId: preset.id,
+    seed: f.seed,
+    checkpointCommandCount: TURN3_LESSON_CHECKPOINT_COMMAND_COUNT,
+    state,
+    p1View: projectView(state, { role: 'player', playerId: 'p1' }),
+    p2View: projectView(state, { role: 'player', playerId: 'p2' }),
+    earthPeekCommand: f.commands[12]!,
+    winningCommitCommand: f.commands[13]!,
+    wrongLegalCommitCommand: {
+      type: 'CommitEarthReorder',
+      playerId: 'p1',
+      newOrder: ['SUN-ROSES-08', 'MOON-MAJ-04']
+    }
+  };
+}
+
+/**
+ * Extracts the authoritative TriangulationCompleted resolution payload from a post-command state
+ * so UI confirmation panels never reimplement rules logic.
+ */
+export function extractTriangulationResolution(
+  state: GameState
+): TriangulationResolutionPayload | null {
+  const ev = [...state.events].reverse().find((e) => e.type === 'TriangulationCompleted');
+  if (!ev?.payload) return null;
+  const p = ev.payload as Partial<TriangulationResolutionPayload>;
+  if (!p.cardIds || !p.slotCards) return null;
+  return {
+    cardIds: p.cardIds,
+    slotCards: p.slotCards,
+    preemptedEclipsePairIds: p.preemptedEclipsePairIds ?? null,
+    preemptedEclipseKind: p.preemptedEclipseKind ?? null,
+    opensNexus: Boolean(p.opensNexus),
+    nexusCycleCount: p.nexusCycleCount ?? 0
+  };
+}
