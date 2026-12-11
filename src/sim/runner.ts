@@ -30,6 +30,9 @@ export interface SingleRunReport {
   readonly readerEventDeclined: number;
   readonly avgPlayerHandSize: number;
   readonly treasuresClaimed: number;
+  readonly majorResonanceClaims: number;
+  readonly maxResonanceClaimsBySinglePlayer: number;
+  readonly topResonanceClaimerWon: boolean;
   readonly barriersReconciled: number;
   readonly trialsPassed: number;
   readonly centersAbandoned: number;
@@ -46,7 +49,9 @@ export interface SingleRunReport {
   readonly eclipsesFormed: number;
   readonly standardEclipsesFormed: number;
   readonly grandEclipsesFormed: number;
+  readonly turn1Eclipses: number;
   readonly triangulationsCompleted: number;
+  readonly turn1Triangulations: number;
   readonly nexusOpenedCount: number;
   readonly majorContentionsResolved: number;
   readonly rank7MajorChoices: number;
@@ -210,6 +215,21 @@ export function runSingleSimulation(
   ).length;
 
   const treasuresClaimed = state.events.filter((e) => e.type === 'TreasureClaimed').length;
+  const resonanceEvents = state.events.filter(
+    (e) => e.type === 'TreasureClaimed' && e.reason === 'major-resonance-claim'
+  );
+  const majorResonanceClaims = resonanceEvents.length;
+  const resonanceByPlayer: Record<string, number> = {};
+  for (const ev of resonanceEvents) {
+    resonanceByPlayer[ev.actor] = (resonanceByPlayer[ev.actor] ?? 0) + 1;
+  }
+  const maxResonanceClaimsBySinglePlayer = Math.max(0, ...Object.values(resonanceByPlayer));
+  const topResonanceClaimers = Object.entries(resonanceByPlayer)
+    .filter(([, count]) => count > 0 && count === maxResonanceClaimsBySinglePlayer)
+    .map(([pid]) => pid);
+  const topResonanceClaimerWon =
+    maxResonanceClaimsBySinglePlayer > 0 &&
+    topResonanceClaimers.some((pid) => (state.outcome?.winnerIds ?? []).includes(pid));
   const barriersReconciled = state.events.filter((e) => e.type === 'BarrierReconciled').length;
   const trialsPassed = state.events.filter((e) => e.type === 'TrialPassed').length;
   const centersAbandoned = state.events.filter((e) => e.type === 'CenterAbandoned').length;
@@ -261,7 +281,10 @@ export function runSingleSimulation(
   const grandEclipsesFormed = eclipseEvents.filter(
     (e) => e.payload?.eclipseKind === 'grand_mirror'
   ).length;
-  const triangulationsCompleted = state.events.filter((e) => e.type === 'TriangulationCompleted').length;
+  const turn1Eclipses = eclipseEvents.filter((e) => e.turn === 1).length;
+  const triEvents = state.events.filter((e) => e.type === 'TriangulationCompleted');
+  const triangulationsCompleted = triEvents.length;
+  const turn1Triangulations = triEvents.filter((e) => e.turn === 1).length;
   const nexusOpenedCount = state.events.filter((e) => e.type === 'NexusOpened').length;
   const majorContentionsResolved = state.events.filter((e) => e.type === 'MajorContentionResolved').length;
   const rank7MajorChoices = state.events.filter(
@@ -312,6 +335,9 @@ export function runSingleSimulation(
     readerEventDeclined,
     avgPlayerHandSize,
     treasuresClaimed,
+    majorResonanceClaims,
+    maxResonanceClaimsBySinglePlayer,
+    topResonanceClaimerWon,
     barriersReconciled,
     trialsPassed,
     centersAbandoned,
@@ -328,7 +354,9 @@ export function runSingleSimulation(
     eclipsesFormed,
     standardEclipsesFormed,
     grandEclipsesFormed,
+    turn1Eclipses,
     triangulationsCompleted,
+    turn1Triangulations,
     nexusOpenedCount,
     majorContentionsResolved,
     rank7MajorChoices,

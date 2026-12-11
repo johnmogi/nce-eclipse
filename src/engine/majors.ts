@@ -570,7 +570,11 @@ export function evaluateCombos(
   ctx: MajorMutableBoard,
   options: { triangulationFirst?: boolean } = {}
 ): GameOutcome | undefined {
-  const checkTriFirst = Boolean(options.triangulationFirst || ctx.ruleset.deferMajorResolutionUntilLock);
+  const checkTriFirst = Boolean(
+    options.triangulationFirst ||
+      ctx.ruleset.triangulationBeforeEclipse ||
+      ctx.ruleset.deferMajorResolutionUntilLock
+  );
 
   if (checkTriFirst) {
     const tri = detectTriangulationOnBoard(ctx);

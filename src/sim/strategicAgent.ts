@@ -659,7 +659,12 @@ function chooseEarthReorderCommit(
 
     let score = 0;
 
-    if (hasTriangulation && (!eclipsePair || view.ruleset.deferMajorResolutionUntilLock)) {
+    if (
+      hasTriangulation &&
+      (!eclipsePair ||
+        view.ruleset.triangulationBeforeEclipse ||
+        view.ruleset.deferMajorResolutionUntilLock)
+    ) {
       score += 16000; // Triangulation!
     } else if (eclipsePair) {
       const bonusVP = eclipsePair[0].courtBonus ?? 1;

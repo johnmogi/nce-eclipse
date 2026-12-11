@@ -1,6 +1,6 @@
+import { execSync } from 'node:child_process';
 import {
   checkInvariants,
-  cloneRulesetWithOverrides,
   createGame,
   RULESET_PRESETS,
   type Ruleset
@@ -18,6 +18,9 @@ interface ConfigStats {
   readonly key: string;
   readonly label: string;
   readonly rulesetId: string;
+  readonly rulesetVersion: string;
+  readonly parallelSlots: number;
+  readonly deferLock: boolean;
   readonly runs: number;
   readonly policy: AgentPolicyId;
   readonly durationMs: number;
@@ -34,12 +37,24 @@ interface ConfigStats {
   readonly triangulationWins: number;
   readonly exhaustions: number;
   readonly stepLimits: number;
+  readonly turn1EclipseGames: number;
+  readonly turn1EclipsePct: number;
+  readonly turn1TriGames: number;
+  readonly turn1TriPct: number;
+  readonly turn1WinGames: number;
+  readonly turn1WinPct: number;
   readonly avgEclipses: number;
   readonly avgStandardEclipses: number;
   readonly avgGrandEclipses: number;
   readonly avgTriangulations: number;
   readonly nexusOpenPct: number;
   readonly nexusOpens: number;
+  readonly avgResonanceClaims: number;
+  readonly gamesWithResonancePct: number;
+  readonly gamesWithRepeatedResonancePct: number;
+  readonly maxResonanceClaimsInGame: number;
+  readonly repeatedResonanceExhaustionPct: number;
+  readonly topResonanceClaimerWinRatePct: number;
   readonly rank7PlusPct: number;
   readonly rank9Pct: number;
   readonly avgEvolutions: number;
@@ -50,8 +65,6 @@ interface ConfigStats {
   readonly avgWater: number;
   readonly avgEarth: number;
   readonly avgBonusConsumed: number;
-  readonly avgEventTaken: number;
-  readonly avgEventExchanged: number;
   readonly illegalActions: number;
   readonly invariantFailures: number;
   readonly replayFailures: number;
@@ -112,7 +125,23 @@ function runConfig(
   const triangulationWins = reports.filter((r) => r.outcomeReason === 'triangulation_victory').length;
   const exhaustions = reports.filter((r) => r.outcomeReason === 'days_exhausted').length;
   const stepLimits = reports.filter((r) => r.outcomeReason === 'step_limit').length;
+  const turn1EclipseGames = reports.filter((r) => r.turn1Eclipses > 0).length;
+  const turn1TriGames = reports.filter((r) => r.turn1Triangulations > 0).length;
+  const turn1WinGames = reports.filter((r) => r.turns === 1).length;
   const nexusOpens = reports.filter((r) => r.nexusOpenedCount > 0).length;
+  const gamesWithResonance = reports.filter((r) => r.majorResonanceClaims > 0);
+  const gamesWithRepeatedResonance = reports.filter((r) => r.majorResonanceClaims >= 2);
+  const maxResonanceClaimsInGame = Math.max(0, ...reports.map((r) => r.majorResonanceClaims));
+  const repeatedResonanceExhaustions = gamesWithRepeatedResonance.filter(
+    (r) => r.outcomeReason === 'days_exhausted'
+  ).length;
+  const gamesWithSinglePlayerRepeated = reports.filter(
+    (r) => r.maxResonanceClaimsBySinglePlayer >= 2
+  );
+  const topResonanceWins = gamesWithSinglePlayerRepeated.filter(
+    (r) => r.topResonanceClaimerWon
+  ).length;
+
   const rank7Plus = reports.filter((r) => r.highestRank >= 7).length;
   const rank9 = reports.filter((r) => r.highestRank >= 9).length;
   const invariantFailures = reports.filter((r) => !r.invariantOk).length;
@@ -120,12 +149,16 @@ function runConfig(
 
   const avg = (fn: (r: SingleRunReport) => number): number =>
     Number((reports.reduce((acc, r) => acc + fn(r), 0) / n).toFixed(2));
-  const pct = (count: number): number => Number(((count / n) * 100).toFixed(1));
+  const pct = (count: number, denom = n): number =>
+    denom > 0 ? Number(((count / denom) * 100).toFixed(1)) : 0;
 
   return {
     key: cfg.key,
     label: cfg.label,
     rulesetId: cfg.ruleset.id,
+    rulesetVersion: cfg.ruleset.version,
+    parallelSlots: cfg.ruleset.boardOccupancyLimits.parallel,
+    deferLock: Boolean(cfg.ruleset.deferMajorResolutionUntilLock),
     runs: reports.length,
     policy,
     durationMs: Date.now() - start,
@@ -142,12 +175,27 @@ function runConfig(
     triangulationWins,
     exhaustions,
     stepLimits,
+    turn1EclipseGames,
+    turn1EclipsePct: pct(turn1EclipseGames),
+    turn1TriGames,
+    turn1TriPct: pct(turn1TriGames),
+    turn1WinGames,
+    turn1WinPct: pct(turn1WinGames),
     avgEclipses: avg((r) => r.eclipsesFormed),
     avgStandardEclipses: avg((r) => r.standardEclipsesFormed),
     avgGrandEclipses: avg((r) => r.grandEclipsesFormed),
     avgTriangulations: avg((r) => r.triangulationsCompleted),
     nexusOpenPct: pct(nexusOpens),
     nexusOpens,
+    avgResonanceClaims: avg((r) => r.majorResonanceClaims),
+    gamesWithResonancePct: pct(gamesWithResonance.length),
+    gamesWithRepeatedResonancePct: pct(gamesWithRepeatedResonance.length),
+    maxResonanceClaimsInGame,
+    repeatedResonanceExhaustionPct: pct(
+      repeatedResonanceExhaustions,
+      gamesWithRepeatedResonance.length
+    ),
+    topResonanceClaimerWinRatePct: pct(topResonanceWins, gamesWithSinglePlayerRepeated.length),
     rank7PlusPct: pct(rank7Plus),
     rank9Pct: pct(rank9),
     avgEvolutions: avg((r) => r.totalEvolutions),
@@ -158,8 +206,6 @@ function runConfig(
     avgWater: avg((r) => r.waterEffectsUsed),
     avgEarth: avg((r) => r.earthEffectsUsed),
     avgBonusConsumed: avg((r) => r.readerBonusesConsumed),
-    avgEventTaken: avg((r) => r.readerEventTaken),
-    avgEventExchanged: avg((r) => r.readerEventExchanged),
     illegalActions,
     invariantFailures,
     replayFailures
@@ -172,41 +218,44 @@ function main() {
   const SEED_PREFIX = 'track-c-matched-v1';
   const seeds = Array.from({ length: RUNS }, (_, i) => `${SEED_PREFIX}-${String(i + 1).padStart(4, '0')}`);
 
-  const trackCImmediate = cloneRulesetWithOverrides(RULESET_PRESETS['nexus-92-track-c']!, {
-    id: 'nexus-92-track-c-immediate',
-    name: 'Track C without Prepare & Lock (Immediate Resolution)',
-    deferMajorResolutionUntilLock: false
-  });
+  let headSha = 'uncommitted';
+  try {
+    headSha = execSync('git -c safe.directory=C:/P6/nexus-eclipse-engine rev-parse HEAD', {
+      encoding: 'utf8'
+    }).trim();
+  } catch {
+    // ignore
+  }
 
   const configs: StudyConfig[] = [
     {
-      key: 'A_CONTROL',
-      label: 'A. Control (nexus-92-sun-moon, efaa94a)',
-      ruleset: RULESET_PRESETS['nexus-92-sun-moon']!
-    },
-    {
-      key: 'B_TRACK_C_NO_LOCK',
-      label: 'B. Track C — Immediate (no Lock defer)',
-      ruleset: trackCImmediate
-    },
-    {
-      key: 'C_TRACK_C_LOCK',
-      label: 'C. Track C — Prepare & Lock (Delayed Bonus)',
+      key: '1SLOT_CORE',
+      label: '1-Slot Immediate (Core: nexus-92-track-c)',
       ruleset: RULESET_PRESETS['nexus-92-track-c']!
     },
     {
-      key: 'D_TRACK_C_NEXUS',
-      label: 'D. Track C + 1st Triangulation Opens Nexus',
+      key: '2SLOT_IMMEDIATE',
+      label: '2-Slot Immediate (Lab: nexus-92-lab-2slot-immediate)',
+      ruleset: RULESET_PRESETS['nexus-92-lab-2slot-immediate']!
+    },
+    {
+      key: '2SLOT_LOCK',
+      label: '2-Slot Prepare & Lock (Lab: nexus-92-lab-2slot-lock)',
+      ruleset: RULESET_PRESETS['nexus-92-lab-2slot-lock']!
+    },
+    {
+      key: '1SLOT_NEXUS',
+      label: '1-Slot + 1st Tri Opens Nexus (nexus-92-track-c-nexus)',
       ruleset: RULESET_PRESETS['nexus-92-track-c-nexus']!
     },
     {
-      key: 'E_TRACK_C_EVENT_REWARD',
-      label: 'E. Track C + Immediate Event-Card Reward',
-      ruleset: RULESET_PRESETS['nexus-92-track-c-event-reward']!
+      key: 'CONTROL',
+      label: 'Control (nexus-92-sun-moon, efaa94a)',
+      ruleset: RULESET_PRESETS['nexus-92-sun-moon']!
     }
   ];
 
-  // 1. Verify 100% matched opening deals across ALL 1,000 seeds and ALL 5 configs!
+  // Verify 100% matched opening deals across ALL 1,000 seeds and ALL 5 configs
   let verifiedMatches = 0;
   for (const seed of seeds) {
     const baseFp = openingFingerprint(configs[0]!.ruleset, seed);
@@ -220,32 +269,26 @@ function main() {
     }
     verifiedMatches += 1;
   }
-  console.log(`VERIFIED MATCHED OPENINGS: ${verifiedMatches}/${RUNS} identical across all ${configs.length} 92-card configurations.`);
+  console.log(
+    `HEAD=${headSha} | VERIFIED MATCHED OPENINGS: ${verifiedMatches}/${RUNS} identical across all ${configs.length} 92-card configurations.`
+  );
 
-  // 2. Run strategic-tactician across all 5 matched configurations (5,000 games)
-  console.log('\n=== STRATEGIC-TACTICIAN (1,000 MATCHED OPENINGS EACH) ===');
-  const strategicResults: ConfigStats[] = [];
-  for (const cfg of configs) {
-    const stats = runConfig(cfg, seeds, 'strategic-tactician', VERIFY_REPLAY_SAMPLE);
-    strategicResults.push(stats);
-    console.log(
-      `${cfg.label}: med=${stats.medianTurns}t (avg=${stats.avgTurns}t) | Ecl=${stats.eclipseWinPct}% (${stats.eclipseWins}) | Tri=${stats.triangulationWinPct}% (${stats.triangulationWins}) | Exh=${stats.exhaustionPct}% (${stats.exhaustions}) | NexusOpen=${stats.nexusOpenPct}% | R7+=${stats.rank7PlusPct}% | Std/Grd=${stats.avgStandardEclipses}/${stats.avgGrandEclipses} | Ill=${stats.illegalActions} Inv=${stats.invariantFailures} Rep=${stats.replayFailures} (${stats.durationMs}ms)`
-    );
-  }
+  const policies: AgentPolicyId[] = ['strategic-tactician', 'bluffing-rival'];
+  const allResults: ConfigStats[] = [];
 
-  // 3. Secondary baseline check: bluffing-rival on Control vs Track C vs Track C Nexus (1,000 matched openings each)
-  console.log('\n=== BLUFFING-RIVAL BASELINE (1,000 MATCHED OPENINGS EACH) ===');
-  const bluffResults: ConfigStats[] = [];
-  for (const cfg of [configs[0]!, configs[2]!, configs[3]!, configs[4]!]) {
-    const stats = runConfig(cfg, seeds, 'bluffing-rival', 25);
-    bluffResults.push(stats);
-    console.log(
-      `${cfg.label}: med=${stats.medianTurns}t (avg=${stats.avgTurns}t) | Ecl=${stats.eclipseWinPct}% (${stats.eclipseWins}) | Tri=${stats.triangulationWinPct}% (${stats.triangulationWins}) | Exh=${stats.exhaustionPct}% (${stats.exhaustions}) | NexusOpen=${stats.nexusOpenPct}% | R7+=${stats.rank7PlusPct}% | Ill=${stats.illegalActions} Inv=${stats.invariantFailures} Rep=${stats.replayFailures} (${stats.durationMs}ms)`
-    );
+  for (const policy of policies) {
+    console.log(`\n=== POLICY: ${policy} (1,000 MATCHED OPENINGS EACH) ===`);
+    for (const cfg of configs) {
+      const stats = runConfig(cfg, seeds, policy, policy === 'strategic-tactician' ? VERIFY_REPLAY_SAMPLE : 25);
+      allResults.push(stats);
+      console.log(
+        `${cfg.ruleset.id} [${policy}]: med=${stats.medianTurns}t (avg=${stats.avgTurns}t) | Ecl=${stats.eclipseWinPct}% Tri=${stats.triangulationWinPct}% Exh=${stats.exhaustionPct}% | T1-Ecl=${stats.turn1EclipsePct}% T1-Tri=${stats.turn1TriPct}% T1-Win=${stats.turn1WinPct}% | ResClaims=${stats.avgResonanceClaims}/g (>=2:${stats.gamesWithRepeatedResonancePct}%, max=${stats.maxResonanceClaimsInGame}, win%=${stats.topResonanceClaimerWinRatePct}%) | R7+=${stats.rank7PlusPct}% | Ill=${stats.illegalActions} Inv=${stats.invariantFailures} Rep=${stats.replayFailures} (${stats.durationMs}ms)`
+      );
+    }
   }
 
   console.log('\n=== FULL JSON SUMMARY ===');
-  console.log(JSON.stringify({ verifiedMatches, strategicResults, bluffResults }, null, 2));
+  console.log(JSON.stringify({ headSha, verifiedMatches, allResults }, null, 2));
 }
 
 main();

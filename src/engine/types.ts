@@ -195,7 +195,8 @@ export interface Ruleset {
   readonly majorEclipsePairingPolicy?: MajorEclipsePairingPolicy; // Level 2 Sun/Moon pairing rule ('paired_number' | 'any_sun_moon_opposite_realm' | 'hybrid_sun_moon')
   readonly parallelActiveRulePolicy?: ParallelActiveRulePolicy; // 2-slot Parallel: 'latest_only' (newest awake Major leads; older stays Eclipse/Triangulation Anchor) | 'all_active'
   readonly twoSlotTriangulationMode?: 'three_slots_only' | 'parallel_plus_board'; // Opt-in deliberate 2-slot Triangulation rule
-  readonly deferMajorResolutionUntilLock?: boolean; // Track C: stage Major pairs/overflows in AWAITING_MAJOR_CHAIN_LOCK so a 3rd Major can be staged before resolving; Lock checks Triangulation first
+  readonly triangulationBeforeEclipse?: boolean; // Core Track C: evaluate Triangulation before Eclipse atomically on Board mutations (independent of Lab overflow Lock staging)
+  readonly deferMajorResolutionUntilLock?: boolean; // Lab-only 2-slot setting: stage Major pairs/overflows in AWAITING_MAJOR_CHAIN_LOCK before LockMajorChain resolves
   readonly firstTriangulationOpensNexus?: boolean; // Track C experimental toggle: 1st Triangulation opens the Nexus (cycles Board+Veil -> shuffled Days, preserving hands/lineages/Champions/Eclipses); 2nd Triangulation wins immediately
   readonly autoClaimTreasures?: boolean; // RD-16 Option B: auto-claim zero-decision Treasures (7-9) while keeping Barriers/Trials manual
   readonly immediateBoardRefillOnClaim?: boolean; // Immediately slide/refill vacated Center/Event slots on active player's turn (can trigger Eclipses)
